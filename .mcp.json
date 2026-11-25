@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "heimdall": {
+      "type": "stdio",
+      "command": "./bin/heimdall",
+      "args": ["mcp", "-c", "heimdall.yaml"]
+    }
+  }
+}
