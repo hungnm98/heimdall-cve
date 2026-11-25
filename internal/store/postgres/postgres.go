@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io/fs"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -450,9 +451,9 @@ func scanFinding(row pgx.Row) (*model.Finding, error) {
 	return &f, nil
 }
 
-func (s *Store) ListFindings(ctx context.Context, flt store.FindingFilter) ([]model.Finding, error) {
-	var where []string
-	var args []any
+// findingWhere is the WHERE conditions (on alias f) and args of flt's filters,
+// without its cursor.
+func findingWhere(flt store.FindingFilter) (where []string, args []any) {
 	add := func(cond string, v any) {
 		args = append(args, v)
 		where = append(where, fmt.Sprintf(cond, len(args)))
@@ -487,6 +488,11 @@ func (s *Store) ListFindings(ctx context.Context, flt store.FindingFilter) ([]mo
 		where = append(where, fmt.Sprintf(
 			"(f.package_name ILIKE '%%' || $%d || '%%' OR f.advisory_id = $%d OR f.data->'Aliases' ? $%d)", n, n, n))
 	}
+	return where, args
+}
+
+func (s *Store) ListFindings(ctx context.Context, flt store.FindingFilter) ([]model.Finding, error) {
+	where, args := findingWhere(flt)
 	sortKey, order, err := store.ResolveFindingSort(flt.Sort, flt.Order)
 	if err != nil {
 		return nil, err
@@ -508,6 +514,103 @@ func (s *Store) ListFindings(ctx context.Context, flt store.FindingFilter) ([]mo
 		sql += fmt.Sprintf(" LIMIT $%d", len(args))
 	}
 	return queryFindings(ctx, s.pool, sql, args...)
+}
+
+// ListFindingGroups aggregates the findings matching flt by advisory ID, in
+// the store.GroupSort order of flt.Sort (keyset-paginated over the groups).
+func (s *Store) ListFindingGroups(ctx context.Context, flt store.FindingFilter) ([]store.FindingGroup, error) {
+	sortKey, order, err := store.ResolveGroupSort(store.GroupSort(flt.Sort), flt.Order)
+	if err != nil {
+		return nil, err
+	}
+	where, args := findingWhere(flt)
+	// Aggregate narrow columns only: carrying the jsonb data through the
+	// GROUP BY sort spills it to disk. The advisory-level fields (aliases,
+	// summary, EPSS, malicious) are read below from one finding per group of
+	// the page only.
+	inner := `SELECT f.advisory_id, min(f.kind) AS kind,
+		max(f.severity_rank)::int AS rank, max(f.priority) AS priority, bool_or(f.in_kev) AS kev,
+		array_remove(array_agg(DISTINCT CASE WHEN f.package_name <> '' THEN f.package_name
+			WHEN f.kind = 'runtime' THEN f.sort_name END), NULL) AS packages,
+		count(DISTINCT f.repo)::int AS repos, count(*)::int AS findings, min(f.first_seen) AS first_seen
+		FROM findings f`
+	if len(where) > 0 {
+		inner += " WHERE " + strings.Join(where, " AND ")
+	}
+	inner += " GROUP BY f.advisory_id"
+
+	cols := map[store.GroupSort]string{
+		// advisory_id is compared byte-wise, like the Go reference store.
+		store.GroupSortSeverity: `g.rank, g.repos, g.advisory_id COLLATE "C"`,
+		store.GroupSortPriority: `g.priority, g.advisory_id COLLATE "C"`,
+		store.GroupSortRepos:    `g.repos, g.advisory_id COLLATE "C"`,
+		store.GroupSortAdvisory: `g.advisory_id COLLATE "C"`,
+	}[sortKey]
+	dir, op := "", ">"
+	if order == store.OrderDesc {
+		dir, op = " DESC", "<"
+	}
+	sql := "SELECT g.advisory_id, g.kind, g.rank, g.priority, g.kev, g.packages, g.repos, g.findings, g.first_seen FROM (" + inner + ") g"
+	if flt.After != "" {
+		k, err := store.ParseGroupCursor(flt)
+		if err != nil {
+			return nil, err
+		}
+		var vals []any
+		switch sortKey {
+		case store.GroupSortSeverity:
+			vals = []any{k.Rank, k.Repos, k.ID}
+		case store.GroupSortPriority:
+			vals = []any{k.Priority, k.ID}
+		case store.GroupSortRepos:
+			vals = []any{k.Repos, k.ID}
+		default:
+			vals = []any{k.ID}
+		}
+		ph := make([]string, len(vals))
+		for i, v := range vals {
+			args = append(args, v)
+			ph[i] = fmt.Sprintf("$%d", len(args))
+		}
+		sql += fmt.Sprintf(" WHERE (%s) %s (%s)", cols, op, strings.Join(ph, ", "))
+	}
+	sql += " ORDER BY " + strings.ReplaceAll(cols, ",", dir+",") + dir
+	if flt.Limit > 0 {
+		args = append(args, flt.Limit)
+		sql += fmt.Sprintf(" LIMIT $%d", len(args))
+	}
+	// One finding per group (findings_advisory_idx) for the advisory-level fields.
+	sql = `SELECT p.advisory_id, p.kind, r.aliases, coalesce(r.summary, ''), p.rank, p.priority,
+		coalesce(r.epss, 0), p.kev, coalesce(r.malicious, false), p.packages, p.repos, p.findings, p.first_seen
+		FROM (` + sql + `) p
+		LEFT JOIN LATERAL (SELECT x.data->'Aliases' AS aliases, x.data->>'Summary' AS summary,
+			(x.data->>'EPSS')::double precision AS epss, (x.data->>'Malicious')::boolean AS malicious
+			FROM findings x WHERE x.advisory_id = p.advisory_id LIMIT 1) r ON true
+		ORDER BY ` + strings.ReplaceAll(strings.ReplaceAll(cols, "g.", "p."), ",", dir+",") + dir
+	rows, err := s.pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []store.FindingGroup
+	for rows.Next() {
+		var g store.FindingGroup
+		var kind string
+		var aliases []byte
+		var rank int
+		if err := rows.Scan(&g.AdvisoryID, &kind, &aliases, &g.Summary, &rank, &g.Priority, &g.EPSS,
+			&g.InKEV, &g.Malicious, &g.Packages, &g.Repos, &g.Findings, &g.FirstSeen); err != nil {
+			return nil, err
+		}
+		g.Kind, g.Severity = model.FindingKind(kind), store.SeverityOfRank(rank)
+		if len(aliases) > 0 {
+			_ = json.Unmarshal(aliases, &g.Aliases) // JSON null leaves it nil
+		}
+		g.Packages = slices.DeleteFunc(g.Packages, func(p string) bool { return p == "" })
+		g.FirstSeen = g.FirstSeen.UTC()
+		out = append(out, g)
+	}
+	return out, rows.Err()
 }
 
 // findingSortCol is the column of each non-severity order (see the indexes

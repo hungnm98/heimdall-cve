@@ -376,6 +376,14 @@ func TestOpenAPIContract(t *testing.T) {
 	c.expect(400, "GET", "/api/v1/findings?sort=cvss", nil)
 	c.expect(400, "GET", "/api/v1/findings?order=up", nil)
 	c.expect(400, "GET", "/api/v1/findings?kev=maybe", nil)
+	gl := c.expect(200, "GET", "/api/v1/finding-groups?limit=1&status=open&primary_branch=true", nil)
+	if items := gl["items"].([]any); len(items) != 1 || gl["next_cursor"] == nil {
+		t.Fatalf("groups %v", gl)
+	}
+	c.expect(200, "GET", "/api/v1/finding-groups?status=open&cursor="+gl["next_cursor"].(string), nil)
+	c.expect(200, "GET", "/api/v1/finding-groups?sort=repos&order=asc&kev=true&q=CVE-2024-0001", nil)
+	c.expect(400, "GET", "/api/v1/finding-groups?sort=name", nil)
+	c.expect(400, "GET", "/api/v1/finding-groups?sort=priority&cursor="+gl["next_cursor"].(string), nil)
 	c.expect(200, "GET", "/api/v1/findings/"+findingID, nil)
 	c.expect(404, "GET", "/api/v1/findings/nope", nil)
 	exp := time.Now().Add(30 * 24 * time.Hour).UTC().Format(time.RFC3339)

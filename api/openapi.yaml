@@ -300,6 +300,47 @@ paths:
                   next_cursor: { type: string }
         "400": { $ref: "#/components/responses/Problem" }
 
+  /finding-groups:
+    get:
+      tags: [findings]
+      operationId: listFindingGroups
+      description: >
+        Findings aggregated by advisory (CVE / GHSA / GO / EOL id): one item per advisory with its
+        worst severity, highest priority and how many repos and findings it hits. Takes the
+        filters of GET /findings; the findings of one group are GET /findings?q=<advisory_id>.
+      parameters:
+        - { name: repo, in: query, schema: { type: string } }
+        - { name: kind, in: query, schema: { $ref: "#/components/schemas/FindingKind" } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/FindingStatus" } }
+        - { name: min_severity, in: query, schema: { $ref: "#/components/schemas/Severity" } }
+        - { name: kev, in: query, schema: { type: boolean } }
+        - { name: branch, in: query, description: Only this extra branch, schema: { type: string } }
+        - { name: primary_branch, in: query, description: "Only primary-branch findings (default or configured branch)", schema: { type: boolean } }
+        - { name: new_since, in: query, schema: { type: string, format: date-time } }
+        - { name: q, in: query, description: Package name substring or exact CVE/GHSA/GO id, schema: { type: string } }
+        - name: sort
+          in: query
+          description: severity (default; ties on repo count), priority, repos (repo count) or advisory. Every key ties on the advisory id.
+          schema: { $ref: "#/components/schemas/FindingGroupSort" }
+        - name: order
+          in: query
+          description: Default desc, except asc for advisory.
+          schema: { $ref: "#/components/schemas/SortOrder" }
+        - { name: cursor, in: query, description: "next_cursor of the previous page, issued for the same sort and order (otherwise 400)", schema: { type: string } }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/FindingGroup" } }
+                  next_cursor: { type: string }
+        "400": { $ref: "#/components/responses/Problem" }
+
   /findings/{id}:
     parameters:
       - { $ref: "#/components/parameters/StringID" }
@@ -594,6 +635,7 @@ components:
     FindingKind: { type: string, enum: [dependency, runtime, code, secret, config] }
     FindingStatus: { type: string, enum: [open, fixed, suppressed, removed], description: "removed = its branch is gone or no longer scanned" }
     FindingSort: { type: string, enum: [severity, priority, name, first_seen, repo] }
+    FindingGroupSort: { type: string, enum: [severity, priority, repos, advisory] }
     SortOrder: { type: string, enum: [asc, desc] }
     RepoSort: { type: string, enum: [name, last_scanned] }
     BumpType: { type: string, enum: ["", patch, minor, major, no-fix-available] }
@@ -776,6 +818,23 @@ components:
         runtimes: { type: array, items: { $ref: "#/components/schemas/RuntimeStatus" } }
         upgrade_plan: { type: array, items: { $ref: "#/components/schemas/UpgradeItem" } }
 
+    FindingGroup:
+      type: object
+      required: [advisory_id, kind, aliases, severity, priority, epss, in_kev, malicious, packages, repos, findings, first_seen]
+      properties:
+        advisory_id: { type: string }
+        kind: { $ref: "#/components/schemas/FindingKind" }
+        aliases: { type: array, items: { type: string } }
+        summary: { type: string }
+        severity: { $ref: "#/components/schemas/Severity" }
+        priority: { type: number, description: Highest priority of its findings }
+        epss: { type: number }
+        in_kev: { type: boolean }
+        malicious: { type: boolean }
+        packages: { type: array, items: { type: string }, description: "Distinct package (or runtime) names" }
+        repos: { type: integer, description: Distinct repos }
+        findings: { type: integer }
+        first_seen: { type: string, format: date-time, description: Earliest first sighting }
     Finding:
       type: object
       required: [id, kind, repo, manifest_path, severity, status, first_seen, last_seen, sources, verified]

@@ -198,6 +198,8 @@ type FindingDetail struct {
 // Findings reads and triages findings.
 type Findings interface {
 	List(ctx context.Context, f store.FindingFilter) (*Page[model.Finding], error)
+	// Groups lists the findings matching f aggregated by advisory; f.Sort is a store.GroupSort.
+	Groups(ctx context.Context, f store.FindingFilter) (*Page[store.FindingGroup], error)
 	Get(ctx context.Context, id string) (*FindingDetail, error)
 	// Suppress requires a non-empty reason and a future expiry (max 1 year).
 	Suppress(ctx context.Context, actor Actor, id, reason string, expiresAt time.Time) error

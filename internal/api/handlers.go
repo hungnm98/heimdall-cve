@@ -221,7 +221,8 @@ func (h *handler) getRepo(w http.ResponseWriter, r *http.Request) {
 
 // ---- findings ----
 
-func (h *handler) listFindings(w http.ResponseWriter, r *http.Request) {
+// findingFilter parses the filters shared by GET /findings and GET /finding-groups.
+func findingFilter(r *http.Request) (*queryParser, store.FindingFilter) {
 	q := newQuery(r)
 	f := store.FindingFilter{
 		Repo: q.str("repo"), Kind: model.FindingKind(q.str("kind")), Status: model.FindingStatus(q.str("status")),
@@ -246,6 +247,11 @@ func (h *handler) listFindings(w http.ResponseWriter, r *http.Request) {
 	if f.Branch != "" && f.DefaultBranchOnly {
 		q.fields["branch"] = "branch and primary_branch are exclusive"
 	}
+	return q, f
+}
+
+func (h *handler) listFindings(w http.ResponseWriter, r *http.Request) {
+	q, f := findingFilter(r)
 	if !q.ok(w) {
 		return
 	}
@@ -255,6 +261,19 @@ func (h *handler) listFindings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, list(page.Items, page.NextCursor, toFinding))
+}
+
+func (h *handler) listFindingGroups(w http.ResponseWriter, r *http.Request) {
+	q, f := findingFilter(r)
+	if !q.ok(w) {
+		return
+	}
+	page, err := h.s.Findings.Groups(r.Context(), f)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, list(page.Items, page.NextCursor, toFindingGroup))
 }
 
 // oneOf reports whether v is empty or one of allowed.

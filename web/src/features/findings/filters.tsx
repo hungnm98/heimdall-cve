@@ -1,7 +1,7 @@
 import { getRouteApi } from "@tanstack/react-router";
 import { Search, X } from "lucide-react";
 import * as React from "react";
-import type { FindingKind, FindingSort, FindingsQuery, FindingStatus, Severity, SortOrder } from "@/api/types";
+import type { FindingGroupSort, FindingGroupsQuery, FindingKind, FindingSort, FindingsQuery, FindingStatus, Severity, SortOrder } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { isSeverity, SEVERITIES, SEVERITY_LABEL } from "@/lib/severity";
@@ -19,11 +19,18 @@ export interface FindingSearch {
   sort?: FindingSort;
   /** absent = the column's default order (see FINDING_SORT_FIRST). */
   order?: SortOrder;
+  /** "advisory": one row per advisory (CVE) across repos; absent = one row per finding. */
+  view?: "advisory";
+  /** Sort of the advisory view (server-side); absent = severity. */
+  gsort?: FindingGroupSort;
+  gorder?: SortOrder;
 }
 
 export const KINDS: FindingKind[] = ["dependency", "runtime", "code", "secret", "config"];
 export const STATUSES: FindingStatus[] = ["open", "fixed", "suppressed"];
 export const FINDING_SORTS: FindingSort[] = ["severity", "priority", "name", "first_seen", "repo"];
+export const GROUP_SORTS: FindingGroupSort[] = ["severity", "priority", "repos", "advisory"];
+const isOrder = (v: unknown): v is SortOrder => v === "asc" || v === "desc";
 
 const str = (v: unknown) =>
   typeof v === "string" && v.trim() !== "" ? v.trim() : typeof v === "number" ? String(v) : undefined;
@@ -44,11 +51,14 @@ export function parseFindingSearch(s: Record<string, unknown>): FindingSearch {
     new_since: since && /^\d{4}-\d{2}-\d{2}$/.test(since) ? since : undefined,
     q: str(s.q),
     sort: FINDING_SORTS.find((k) => k === s.sort),
-    order: s.order === "asc" || s.order === "desc" ? s.order : undefined,
+    order: isOrder(s.order) ? s.order : undefined,
+    view: s.view === "advisory" ? "advisory" : undefined,
+    gsort: GROUP_SORTS.find((k) => k === s.gsort),
+    gorder: isOrder(s.gorder) ? s.gorder : undefined,
   };
 }
 
-/** URL search → API query. */
+/** URL search → API query (the filters and the finding sort). */
 export function toFindingsQuery(s: FindingSearch): FindingsQuery {
   const q: FindingsQuery = {};
   if (s.repo) q.repo = s.repo;
@@ -63,13 +73,25 @@ export function toFindingsQuery(s: FindingSearch): FindingsQuery {
   return q;
 }
 
-/** Whether any filter is set (the sort is not a filter). */
-export function hasFilters({ sort: _sort, order: _order, ...filters }: FindingSearch) {
+/** URL search → advisory-groups API query (the filters and the group sort). */
+export function toGroupsQuery(s: FindingSearch): FindingGroupsQuery {
+  const { sort: _sort, order: _order, ...filters } = toFindingsQuery(s);
+  return { ...filters, ...(s.gsort ? { sort: s.gsort } : {}), ...(s.gorder ? { order: s.gorder } : {}) };
+}
+
+/** Whether any filter is set (the view and sorts are not filters). */
+export function hasFilters({ sort: _s, order: _o, view: _v, gsort: _gs, gorder: _go, ...filters }: FindingSearch) {
   return Object.values(filters).some((v) => v !== undefined);
 }
 
-/** Search params with the filters cleared and the sort kept. */
-export const clearFilters = (s: FindingSearch): FindingSearch => ({ sort: s.sort, order: s.order });
+/** Search params with the filters cleared and the view and sorts kept. */
+export const clearFilters = (s: FindingSearch): FindingSearch => ({
+  sort: s.sort,
+  order: s.order,
+  view: s.view,
+  gsort: s.gsort,
+  gorder: s.gorder,
+});
 
 const route = getRouteApi("/findings");
 

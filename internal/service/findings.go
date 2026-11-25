@@ -38,6 +38,29 @@ func (s *findingsSvc) List(ctx context.Context, f store.FindingFilter) (*Page[mo
 	return page, nil
 }
 
+func (s *findingsSvc) Groups(ctx context.Context, f store.FindingFilter) (*Page[store.FindingGroup], error) {
+	if _, _, err := store.ResolveGroupSort(store.GroupSort(f.Sort), f.Order); err != nil {
+		return nil, sortInvalid(err)
+	}
+	if f.After != "" {
+		if _, err := store.ParseGroupCursor(f); err != nil {
+			return nil, invalid("cursor", err.Error())
+		}
+	}
+	limit := ClampLimit(f.Limit)
+	f.Limit = limit + 1
+	items, err := s.d.Store.ListFindingGroups(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	page := &Page[store.FindingGroup]{Items: items}
+	if len(items) > limit {
+		page.Items = items[:limit]
+		page.NextCursor = store.GroupCursor(items[limit-1], f)
+	}
+	return page, nil
+}
+
 // sortInvalid turns a store.SortError into a ValidationError on its field.
 func sortInvalid(err error) error {
 	var se *store.SortError

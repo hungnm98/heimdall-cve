@@ -7,6 +7,7 @@ import {
 import { api, unwrap } from "./client";
 import type {
   AuthProfileInput,
+  FindingGroupsQuery,
   FindingsQuery,
   JobStatus,
   RepoSort,
@@ -40,6 +41,7 @@ export const keys = {
   findings: ["findings"] as const,
   findingList: (q: FindingsQuery) => ["findings", "list", q] as const,
   finding: (id: string) => ["findings", "detail", id] as const,
+  findingGroups: (q: FindingGroupsQuery) => ["findings", "groups", q] as const,
   runs: ["runs"] as const,
   run: (id: number) => ["runs", "detail", id] as const,
   diff: (id: number, against?: number) => ["runs", "diff", id, against ?? null] as const,
@@ -100,6 +102,15 @@ export const findingsQuery = (q: FindingsQuery) =>
     queryKey: keys.findingList(q),
     queryFn: ({ pageParam }) =>
       unwrap(api.GET("/findings", { params: { query: { ...q, cursor: pageParam, limit: PAGE_SIZE } } })),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: nextCursor,
+  });
+
+export const findingGroupsQuery = (q: FindingGroupsQuery) =>
+  infiniteQueryOptions({
+    queryKey: keys.findingGroups(q),
+    queryFn: ({ pageParam }) =>
+      unwrap(api.GET("/finding-groups", { params: { query: { ...q, cursor: pageParam, limit: PAGE_SIZE } } })),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: nextCursor,
   });

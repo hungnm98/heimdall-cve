@@ -193,6 +193,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/finding-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Findings aggregated by advisory (CVE / GHSA / GO / EOL id): one item per advisory with its worst severity, highest priority and how many repos and findings it hits. Takes the filters of GET /findings; the findings of one group are GET /findings?q=<advisory_id>. */
+        get: operations["listFindingGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/findings/{id}": {
         parameters: {
             query?: never;
@@ -484,6 +501,8 @@ export interface components {
         /** @enum {string} */
         FindingSort: "severity" | "priority" | "name" | "first_seen" | "repo";
         /** @enum {string} */
+        FindingGroupSort: "severity" | "priority" | "repos" | "advisory";
+        /** @enum {string} */
         SortOrder: "asc" | "desc";
         /** @enum {string} */
         RepoSort: "name" | "last_scanned";
@@ -680,6 +699,28 @@ export interface components {
             findings: components["schemas"]["Finding"][];
             runtimes: components["schemas"]["RuntimeStatus"][];
             upgrade_plan: components["schemas"]["UpgradeItem"][];
+        };
+        FindingGroup: {
+            advisory_id: string;
+            kind: components["schemas"]["FindingKind"];
+            aliases: string[];
+            summary?: string;
+            severity: components["schemas"]["Severity"];
+            /** @description Highest priority of its findings */
+            priority: number;
+            epss: number;
+            in_kev: boolean;
+            malicious: boolean;
+            /** @description Distinct package (or runtime) names */
+            packages: string[];
+            /** @description Distinct repos */
+            repos: number;
+            findings: number;
+            /**
+             * Format: date-time
+             * @description Earliest first sighting
+             */
+            first_seen: string;
         };
         Finding: {
             id: string;
@@ -1300,6 +1341,50 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: components["schemas"]["Finding"][];
+                        next_cursor?: string;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+        };
+    };
+    listFindingGroups: {
+        parameters: {
+            query?: {
+                repo?: string;
+                kind?: components["schemas"]["FindingKind"];
+                status?: components["schemas"]["FindingStatus"];
+                min_severity?: components["schemas"]["Severity"];
+                kev?: boolean;
+                /** @description Only this extra branch */
+                branch?: string;
+                /** @description Only primary-branch findings (default or configured branch) */
+                primary_branch?: boolean;
+                new_since?: string;
+                /** @description Package name substring or exact CVE/GHSA/GO id */
+                q?: string;
+                /** @description severity (default; ties on repo count), priority, repos (repo count) or advisory. Every key ties on the advisory id. */
+                sort?: components["schemas"]["FindingGroupSort"];
+                /** @description Default desc, except asc for advisory. */
+                order?: components["schemas"]["SortOrder"];
+                /** @description next_cursor of the previous page, issued for the same sort and order (otherwise 400) */
+                cursor?: string;
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["FindingGroup"][];
                         next_cursor?: string;
                     };
                 };

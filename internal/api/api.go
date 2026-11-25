@@ -83,6 +83,7 @@ func NewHandler(s *service.Services, opts Options) http.Handler {
 	route("GET /repos", h.listRepos)
 	route("GET /repos/{owner}/{name}", h.getRepo)
 	route("GET /findings", h.listFindings)
+	route("GET /finding-groups", h.listFindingGroups)
 	route("GET /findings/{id}", h.getFinding)
 	route("PUT /findings/{id}/suppression", h.suppressFinding)
 	route("DELETE /findings/{id}/suppression", h.unsuppressFinding)

@@ -38,6 +38,7 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 	t.Run("DuplicateAndSuppressed", func(t *testing.T) { testDuplicateAndSuppressed(t, open(t)) })
 	t.Run("ListFindingsFilter", func(t *testing.T) { testFilter(t, open(t)) })
 	t.Run("ListFindingsSort", func(t *testing.T) { testFindingSort(t, open(t)) })
+	t.Run("ListFindingGroups", func(t *testing.T) { testFindingGroups(t, open(t)) })
 	t.Run("RepoState", func(t *testing.T) { testRepoState(t, open(t)) })
 	t.Run("Branches", func(t *testing.T) { testBranches(t, open(t)) })
 	t.Run("Snapshots", func(t *testing.T) { testSnapshots(t, open(t)) })
@@ -536,5 +537,100 @@ func testSnapshots(t *testing.T, s store.Store) {
 	must(t, ss.PutSnapshot(ctx, "acme/api", "sha2", "fp", []byte("two"), t0.Add(3*time.Hour), t0.Add(2*time.Hour)))
 	if _, err := ss.GetSnapshot(ctx, "acme/api", "sha1", "fp", t0); !errors.Is(err, store.ErrNotFound) {
 		t.Fatal("unused snapshots must be pruned")
+	}
+}
+
+func testFindingGroups(t *testing.T, s store.Store) {
+	ctx := context.Background()
+	a1 := F("o/a", "x", "v1", "GO-1", model.SeverityHigh)
+	a1.Priority = 50
+	a2 := F("o/b", "x", "v1", "GO-1", model.SeverityHigh)
+	a2.Priority = 60
+	a3 := F("o/b", "x", "v2", "GO-1", model.SeverityLow)
+	a3.InKEV, a3.ManifestPath = true, "tools/go.mod"
+	a3.ComputeID()
+	for _, f := range []*model.Finding{&a1, &a2, &a3} {
+		f.Aliases, f.Summary = []string{"CVE-2026-1"}, "x is broken"
+	}
+	b := F("o/a", "y", "v1", "GO-2", model.SeverityCritical)
+	b.Priority = 10
+	c := F("o/c", "z", "v1", "GO-3", model.SeverityHigh)
+	c.Priority = 90
+	var rts []model.Finding
+	for _, origin := range []string{"go.mod", "Dockerfile"} {
+		r := model.Finding{Kind: model.KindRuntime, Provider: "github", Repo: "o/a", ManifestPath: origin, AdvisoryID: "EOL-go-1.20",
+			Severity: model.SeverityMedium, Priority: 20, Runtime: &model.RuntimeStatus{Runtime: model.Runtime{Name: "go", Version: "1.20", Origin: origin}}}
+		r.ComputeID()
+		rts = append(rts, r)
+	}
+	record(t, s, []string{"o/a", "o/b", "o/c"}, t0, append([]model.Finding{a1, a2, a3, b, c}, rts...)...)
+
+	ids := func(gs []store.FindingGroup) string {
+		var out []string
+		for _, g := range gs {
+			out = append(out, g.AdvisoryID)
+		}
+		return strings.Join(out, ",")
+	}
+	list := func(f store.FindingFilter) []store.FindingGroup {
+		t.Helper()
+		gs, err := s.ListFindingGroups(ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return gs
+	}
+
+	all := list(store.FindingFilter{Status: model.StatusOpen})
+	if got := ids(all); got != "GO-2,GO-1,GO-3,EOL-go-1.20" {
+		t.Fatalf("default order %s", got)
+	}
+	g := all[1]
+	if g.Repos != 2 || g.Findings != 3 || g.Severity != model.SeverityHigh || g.Priority != 60 || !g.InKEV ||
+		g.Kind != model.KindDependency || strings.Join(g.Packages, ",") != "x" || strings.Join(g.Aliases, ",") != "CVE-2026-1" || g.Summary != "x is broken" {
+		t.Fatalf("GO-1 group %+v", g)
+	}
+	if rt := all[3]; rt.Repos != 1 || rt.Findings != 2 || strings.Join(rt.Packages, ",") != "go" || rt.Kind != model.KindRuntime {
+		t.Fatalf("runtime group %+v", rt)
+	}
+
+	for _, tc := range []struct {
+		sort  store.GroupSort
+		order store.SortOrder
+		want  string
+	}{
+		{store.GroupSortSeverity, store.OrderAsc, "EOL-go-1.20,GO-3,GO-1,GO-2"},
+		{store.GroupSortPriority, "", "GO-3,GO-1,EOL-go-1.20,GO-2"},
+		{store.GroupSortRepos, "", "GO-1,GO-3,GO-2,EOL-go-1.20"},
+		{store.GroupSortAdvisory, "", "EOL-go-1.20,GO-1,GO-2,GO-3"},
+		{store.GroupSortAdvisory, store.OrderDesc, "GO-3,GO-2,GO-1,EOL-go-1.20"},
+	} {
+		f := store.FindingFilter{Status: model.StatusOpen, Sort: store.FindingSort(tc.sort), Order: tc.order}
+		if got := ids(list(f)); got != tc.want {
+			t.Errorf("%s %s: %s, want %s", tc.sort, tc.order, got, tc.want)
+		}
+		// Keyset pages of one walk the same order.
+		var paged []store.FindingGroup
+		f.Limit = 1
+		for {
+			page := list(f)
+			if len(page) == 0 {
+				break
+			}
+			paged = append(paged, page...)
+			f.After = store.GroupCursor(page[0], f)
+		}
+		if got := ids(paged); got != tc.want {
+			t.Errorf("%s %s paged: %s, want %s", tc.sort, tc.order, got, tc.want)
+		}
+	}
+
+	// Filters apply to findings before grouping.
+	hi := list(store.FindingFilter{Status: model.StatusOpen, MinSeverity: model.SeverityHigh, Query: "x"})
+	if len(hi) != 1 || hi[0].Findings != 2 || hi[0].InKEV {
+		t.Fatalf("filtered %+v", hi)
+	}
+	if _, err := s.ListFindingGroups(ctx, store.FindingFilter{Sort: "bogus"}); err == nil {
+		t.Fatal("bad sort must fail")
 	}
 }

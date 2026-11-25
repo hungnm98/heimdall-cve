@@ -68,6 +68,9 @@ type Store interface {
 	// sightings and reopened findings, never suppressed ones.
 	RecordFindings(ctx context.Context, runID int64, scanned []string, findings []model.Finding, at time.Time) (*model.Diff, error)
 	ListFindings(ctx context.Context, f FindingFilter) ([]model.Finding, error)
+	// ListFindingGroups aggregates the findings matching f by advisory ID
+	// (f.Sort is a GroupSort; f.After a GroupCursor).
+	ListFindingGroups(ctx context.Context, f FindingFilter) ([]FindingGroup, error)
 	GetFinding(ctx context.Context, id string) (*model.Finding, error)
 	SetFindingStatus(ctx context.Context, id string, status model.FindingStatus) error
 	// DiffRuns compares the findings recorded by two runs. Fixed only counts

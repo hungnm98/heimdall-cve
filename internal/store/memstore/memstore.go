@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -219,6 +220,76 @@ func (s *Store) ListFindings(_ context.Context, flt store.FindingFilter) ([]mode
 	}
 	sort.Slice(out, func(i, j int) bool {
 		return store.KeyOf(out[i], sortKey, order).Compare(store.KeyOf(out[j], sortKey, order)) < 0
+	})
+	if flt.Limit > 0 && len(out) > flt.Limit {
+		out = out[:flt.Limit]
+	}
+	return out, nil
+}
+
+func (s *Store) ListFindingGroups(_ context.Context, flt store.FindingFilter) ([]store.FindingGroup, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sortKey, order, err := store.ResolveGroupSort(store.GroupSort(flt.Sort), flt.Order)
+	if err != nil {
+		return nil, err
+	}
+	var cur *store.GroupKey
+	if flt.After != "" {
+		k, err := store.ParseGroupCursor(flt)
+		if err != nil {
+			return nil, err
+		}
+		cur = &k
+	}
+	groups := map[string]*store.FindingGroup{}
+	repos := map[string]map[string]bool{}
+	for _, f := range s.findings {
+		if !match(f, flt) {
+			continue
+		}
+		g := groups[f.AdvisoryID]
+		if g == nil {
+			g = &store.FindingGroup{AdvisoryID: f.AdvisoryID, Kind: f.Kind, Aliases: f.Aliases, Summary: f.Summary, FirstSeen: f.FirstSeen}
+			groups[f.AdvisoryID], repos[f.AdvisoryID] = g, map[string]bool{}
+		}
+		if g.Summary == "" {
+			g.Summary = f.Summary
+		}
+		if len(g.Aliases) == 0 {
+			g.Aliases = f.Aliases
+		}
+		if f.Severity.Rank() > g.Severity.Rank() || g.Severity == "" {
+			g.Severity = f.Severity
+		}
+		g.Priority, g.EPSS = max(g.Priority, f.Priority), max(g.EPSS, f.EPSS)
+		g.InKEV, g.Malicious = g.InKEV || f.InKEV, g.Malicious || f.Malicious
+		name := f.Package.Name
+		if name == "" && f.Runtime != nil {
+			name = f.Runtime.Runtime.Name
+		}
+		if name != "" && !slices.Contains(g.Packages, name) {
+			g.Packages = append(g.Packages, name)
+		}
+		if f.FirstSeen.Before(g.FirstSeen) {
+			g.FirstSeen = f.FirstSeen
+		}
+		repos[f.AdvisoryID][f.Repo] = true
+		g.Findings++
+	}
+	var out []store.FindingGroup
+	for id, g := range groups {
+		g.Repos = len(repos[id])
+		slices.Sort(g.Packages)
+		if g.Severity == "" {
+			g.Severity = model.SeverityUnknown
+		}
+		if cur == nil || store.GroupKeyOf(*g, sortKey, order).Compare(*cur) > 0 {
+			out = append(out, *g)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return store.GroupKeyOf(out[i], sortKey, order).Compare(store.GroupKeyOf(out[j], sortKey, order)) < 0
 	})
 	if flt.Limit > 0 && len(out) > flt.Limit {
 		out = out[:flt.Limit]

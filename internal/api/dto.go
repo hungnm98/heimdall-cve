@@ -6,6 +6,7 @@ import (
 
 	"github.com/hungnm98/heimdall-cve/internal/model"
 	"github.com/hungnm98/heimdall-cve/internal/service"
+	"github.com/hungnm98/heimdall-cve/internal/store"
 )
 
 // DTOs mirror api/openapi.yaml exactly (snake_case). Optional arrays use
@@ -265,6 +266,30 @@ func toRuntime(r model.RuntimeStatus) runtimeStatusDTO {
 		d.EOLDate = &s
 	}
 	return d
+}
+
+type findingGroupDTO struct {
+	AdvisoryID string   `json:"advisory_id"`
+	Kind       string   `json:"kind"`
+	Aliases    []string `json:"aliases"`
+	Summary    string   `json:"summary,omitempty"`
+	Severity   string   `json:"severity"`
+	Priority   float64  `json:"priority"`
+	EPSS       float64  `json:"epss"`
+	InKEV      bool     `json:"in_kev"`
+	Malicious  bool     `json:"malicious"`
+	Packages   []string `json:"packages"`
+	Repos      int      `json:"repos"`
+	Findings   int      `json:"findings"`
+	FirstSeen  string   `json:"first_seen"`
+}
+
+func toFindingGroup(g store.FindingGroup) findingGroupDTO {
+	return findingGroupDTO{
+		AdvisoryID: g.AdvisoryID, Kind: string(g.Kind), Aliases: nonNil(g.Aliases), Summary: g.Summary,
+		Severity: severity(g.Severity), Priority: g.Priority, EPSS: g.EPSS, InKEV: g.InKEV, Malicious: g.Malicious,
+		Packages: nonNil(g.Packages), Repos: g.Repos, Findings: g.Findings, FirstSeen: ts(g.FirstSeen),
+	}
 }
 
 type packageDTO struct {

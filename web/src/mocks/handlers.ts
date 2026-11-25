@@ -1,5 +1,5 @@
 import { http, HttpResponse, type JsonBodyType } from "msw";
-import type { AuthProfileInput, FindingSort, FindingStatus, JobRequest, JobStatus, RepoRecord, Severity, TargetInput } from "@/api/types";
+import type { AuthProfileInput, FindingGroup, FindingGroupSort, FindingSort, FindingStatus, JobRequest, JobStatus, RepoRecord, Severity, TargetInput } from "@/api/types";
 import { db, MockProblem, mockConfig, SEV_RANK, sortFindingsBy } from "./db";
 
 /** Matches /api/v1 under any origin or path prefix. */
@@ -84,6 +84,36 @@ function sortParams<K extends string>(sp: URLSearchParams, keys: readonly K[], f
   const sort = (s as K | null) ?? fallback;
   const order: "asc" | "desc" = (o as "asc" | "desc" | null) ?? (firstAsc.includes(sort) ? "asc" : "desc");
   return { sort, order };
+}
+
+const GROUP_SORTS: readonly FindingGroupSort[] = ["severity", "priority", "repos", "advisory"];
+
+/** The findings matching the filters of GET /findings and GET /finding-groups (400 on bad values). */
+function filterFindings(sp: URLSearchParams) {
+  const fields: Record<string, string> = {};
+  const minSev = sp.get("min_severity");
+  if (minSev && !SEVERITIES.includes(minSev)) fields.min_severity = "Unknown severity";
+  const newSince = sp.get("new_since");
+  if (newSince && Number.isNaN(Date.parse(newSince))) fields.new_since = "Must be an RFC 3339 date-time";
+  if (Object.keys(fields).length) throw new MockProblem(400, "Bad Request", "Invalid filter", fields);
+  const repo = sp.get("repo");
+  const kind = sp.get("kind");
+  const status = sp.get("status") as FindingStatus | null;
+  const kev = sp.get("kev");
+  const q = (sp.get("q") ?? "").trim().toLowerCase();
+  return db.findings.filter(
+    (f) =>
+      (!repo || f.repo === repo) &&
+      (!kind || f.kind === kind) &&
+      (!status || f.status === status) &&
+      (!minSev || SEV_RANK[f.severity] >= SEV_RANK[minSev as Severity]) &&
+      (kev === null || f.in_kev === (kev === "true")) &&
+      (!newSince || Date.parse(f.first_seen) >= Date.parse(newSince)) &&
+      (!q ||
+        (f.package?.name.toLowerCase().includes(q) ?? false) ||
+        f.advisory_id?.toLowerCase() === q ||
+        (f.aliases ?? []).some((a) => a.toLowerCase() === q)),
+  );
 }
 
 const intParam = (v: string | readonly string[] | undefined) => Number(Array.isArray(v) ? v[0] : v);
@@ -182,35 +212,51 @@ export const handlers = [
     handle(() => {
       const url = new URL(request.url);
       const sp = url.searchParams;
-      const fields: Record<string, string> = {};
-      const minSev = sp.get("min_severity");
-      if (minSev && !SEVERITIES.includes(minSev)) fields.min_severity = "Unknown severity";
-      const newSince = sp.get("new_since");
-      if (newSince && Number.isNaN(Date.parse(newSince))) fields.new_since = "Must be an RFC 3339 date-time";
-      if (Object.keys(fields).length) throw new MockProblem(400, "Bad Request", "Invalid filter", fields);
+      const matching = filterFindings(sp);
       const { sort, order } = sortParams(sp, FINDING_SORTS, "severity", ["name", "repo"]);
-      const repo = sp.get("repo");
-      const kind = sp.get("kind");
-      const status = sp.get("status") as FindingStatus | null;
-      const kev = sp.get("kev");
-      const q = (sp.get("q") ?? "").trim().toLowerCase();
       const items = sortFindingsBy(
-        db.findings.filter(
-          (f) =>
-            (!repo || f.repo === repo) &&
-            (!kind || f.kind === kind) &&
-            (!status || f.status === status) &&
-            (!minSev || SEV_RANK[f.severity] >= SEV_RANK[minSev as Severity]) &&
-            (kev === null || f.in_kev === (kev === "true")) &&
-            (!newSince || Date.parse(f.first_seen) >= Date.parse(newSince)) &&
-            (!q ||
-              (f.package?.name.toLowerCase().includes(q) ?? false) ||
-              f.advisory_id?.toLowerCase() === q ||
-              (f.aliases ?? []).some((a) => a.toLowerCase() === q)),
-        ),
+        matching,
         sort,
         order,
       ).map((f) => db.publicFinding(f));
+      return page(items, url, `${sort}:${order}`);
+    }),
+  ),
+  http.get(p("/finding-groups"), ({ request }) =>
+    handle(() => {
+      const url = new URL(request.url);
+      const sp = url.searchParams;
+      const matching = filterFindings(sp);
+      const { sort, order } = sortParams(sp, GROUP_SORTS, "severity", ["advisory"]);
+      const groups = new Map<string, FindingGroup & { repoSet: Set<string> }>();
+      for (const f of matching) {
+        const id = f.advisory_id ?? "";
+        let g = groups.get(id);
+        if (!g) {
+          g = { advisory_id: id, kind: f.kind, aliases: f.aliases ?? [], summary: f.summary, severity: f.severity, priority: 0, epss: 0,
+            in_kev: false, malicious: false, packages: [], repos: 0, findings: 0, first_seen: f.first_seen, repoSet: new Set() };
+          groups.set(id, g);
+        }
+        if (SEV_RANK[f.severity] > SEV_RANK[g.severity]) g.severity = f.severity;
+        g.priority = Math.max(g.priority, f.priority ?? 0);
+        g.epss = Math.max(g.epss, f.epss ?? 0);
+        g.in_kev ||= !!f.in_kev;
+        g.malicious ||= !!f.malicious;
+        const name = f.package?.name ?? f.runtime?.name;
+        if (name && !g.packages.includes(name)) g.packages.push(name);
+        if (f.first_seen < g.first_seen) g.first_seen = f.first_seen;
+        g.repoSet.add(f.repo);
+        g.findings++;
+      }
+      const key = (g: FindingGroup): number =>
+        sort === "severity" ? SEV_RANK[g.severity] * 1e6 + g.repos : sort === "priority" ? g.priority : g.repos;
+      const items = [...groups.values()]
+        .map(({ repoSet, ...g }) => ({ ...g, repos: repoSet.size, packages: g.packages.sort() }))
+        .sort((a, b) => {
+          const c = sort === "advisory" ? 0 : key(a) - key(b);
+          const d = c || a.advisory_id.localeCompare(b.advisory_id);
+          return order === "desc" ? -d : d;
+        });
       return page(items, url, `${sort}:${order}`);
     }),
   ),
