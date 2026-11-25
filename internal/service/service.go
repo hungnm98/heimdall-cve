@@ -82,12 +82,19 @@ type DashboardSummary struct {
 	OpenKEV          int
 	OpenMalicious    int
 	Repos            int
-	Trend            []model.ScanRun // newest last, with Stats
-	TopFindings      []model.Finding // highest priority open findings
-	EOLRuntimes      []model.RuntimeStatus
+	Trend            []model.ScanRun      // newest last, with Stats
+	TopFindings      []model.Finding      // highest priority open findings
+	EOLRuntimes      []EOLRuntime         // one per repo, runtime and version
 	UnhealthySources []model.SourceHealth // from the latest run
 	ActiveJobs       []model.Job
 	LastRun          *model.ScanRun
+}
+
+// EOLRuntime is an end-of-life (or soon) runtime of a repo. A version
+// declared in several files (Gemfile, Dockerfile, .ruby-version...) is listed once.
+type EOLRuntime struct {
+	Repo string
+	model.RuntimeStatus
 }
 
 // ---- targets ----

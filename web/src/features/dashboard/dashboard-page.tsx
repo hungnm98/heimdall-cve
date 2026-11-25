@@ -243,7 +243,7 @@ export function DashboardPage() {
                 {d.eol_runtimes.map((r) => {
                   const [owner, name] = (r.repo ?? "").split("/");
                   return (
-                    <li key={`${r.repo}|${r.name}|${r.origin}`} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <li key={`${r.repo}|${r.name}|${r.version}`} className="flex flex-wrap items-center justify-between gap-2 py-2">
                       <div className="min-w-0">
                         <div className="font-medium">
                           {r.name} {r.version}

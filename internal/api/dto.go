@@ -569,9 +569,11 @@ type dashboardDTO struct {
 func toDashboard(s *service.DashboardSummary) dashboardDTO {
 	d := dashboardDTO{
 		OpenBySeverity: sevCounts(s.OpenBySeverity), OpenKEV: s.OpenKEV, OpenMalicious: s.OpenMalicious, Repos: s.Repos,
-		Trend:            list(s.Trend, "", toRun).Items,
-		TopFindings:      list(s.TopFindings, "", toFinding).Items,
-		EOLRuntimes:      list(s.EOLRuntimes, "", func(r model.RuntimeStatus) eolRuntimeDTO { return eolRuntimeDTO{runtimeStatusDTO: toRuntime(r)} }).Items,
+		Trend:       list(s.Trend, "", toRun).Items,
+		TopFindings: list(s.TopFindings, "", toFinding).Items,
+		EOLRuntimes: list(s.EOLRuntimes, "", func(r service.EOLRuntime) eolRuntimeDTO {
+			return eolRuntimeDTO{runtimeStatusDTO: toRuntime(r.RuntimeStatus), Repo: r.Repo}
+		}).Items,
 		UnhealthySources: list(s.UnhealthySources, "", toSourceHealth).Items,
 		ActiveJobs:       list(s.ActiveJobs, "", toJob).Items,
 	}

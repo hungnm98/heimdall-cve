@@ -27,6 +27,7 @@ func (s *dashboardSvc) Summary(ctx context.Context, trendRuns int) (*DashboardSu
 	for _, sev := range []model.Severity{model.SeverityCritical, model.SeverityHigh, model.SeverityMedium, model.SeverityLow, model.SeverityUnknown} {
 		sum.OpenBySeverity[sev] = 0
 	}
+	seenEOL := map[[3]string]bool{}
 	err := eachFinding(ctx, s.d.Store, store.FindingFilter{Status: model.StatusOpen, DefaultBranchOnly: true}, func(f model.Finding) {
 		sev := f.Severity
 		if sev == "" {
@@ -41,7 +42,10 @@ func (s *dashboardSvc) Summary(ctx context.Context, trendRuns int) (*DashboardSu
 		}
 		if f.Kind == model.KindRuntime && f.Runtime != nil &&
 			(f.Runtime.Status == model.SupportEOL || f.Runtime.Status == model.SupportEOLSoon) {
-			sum.EOLRuntimes = append(sum.EOLRuntimes, *f.Runtime)
+			if k := [3]string{f.Repo, f.Runtime.Runtime.Name, f.Runtime.Runtime.Version}; !seenEOL[k] {
+				seenEOL[k] = true
+				sum.EOLRuntimes = append(sum.EOLRuntimes, EOLRuntime{Repo: f.Repo, RuntimeStatus: *f.Runtime})
+			}
 		}
 		sum.TopFindings = pushTop(sum.TopFindings, f)
 	})

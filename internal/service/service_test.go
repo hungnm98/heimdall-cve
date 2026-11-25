@@ -561,6 +561,32 @@ func TestFindingsPaginationAndSuppress(t *testing.T) {
 	}
 }
 
+func TestDashboardEOLRuntimesOncePerRepoAndVersion(t *testing.T) {
+	e := newEnv(t, false)
+	ctx := context.Background()
+	run := &model.ScanRun{StartedAt: t0}
+	if err := e.st.StartRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	var fs []model.Finding
+	for _, origin := range []string{"go.mod", "Dockerfile", ".tool-versions"} {
+		f := model.Finding{Kind: model.KindRuntime, Provider: "github", Repo: "acme/api", ManifestPath: origin, AdvisoryID: "EOL-go-1.20",
+			Severity: model.SeverityMedium, Runtime: &model.RuntimeStatus{Runtime: model.Runtime{Name: "go", Version: "1.20", Origin: origin}, Status: model.SupportEOL}}
+		f.ComputeID()
+		fs = append(fs, f)
+	}
+	if _, err := e.st.RecordFindings(ctx, run.ID, []string{"acme/api"}, fs, t0); err != nil {
+		t.Fatal(err)
+	}
+	sum, err := e.svc.Dashboard.Summary(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sum.EOLRuntimes) != 1 || sum.EOLRuntimes[0].Repo != "acme/api" || sum.EOLRuntimes[0].Runtime.Version != "1.20" {
+		t.Fatalf("eol runtimes %+v", sum.EOLRuntimes)
+	}
+}
+
 func TestDashboardAndRepos(t *testing.T) {
 	e := newEnv(t, false)
 	ctx := context.Background()
