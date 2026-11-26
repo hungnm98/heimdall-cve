@@ -44,6 +44,30 @@ func TestPerAdvisoryMinimumThenMax(t *testing.T) {
 	}
 }
 
+// A run holds the findings of every repo and branch: the same package in a
+// manifest of the same path elsewhere must not lend its version to this one.
+func TestApplyGroupsPerRepoAndBranch(t *testing.T) {
+	at := func(repo, branch, ver string) model.Finding {
+		f := finding("example.com/a", ver, "GO-1", model.SeverityHigh, true, "1.2.1")
+		f.Repo, f.Branch = repo, branch
+		return f
+	}
+	fs := []model.Finding{
+		at("o/new", "", "v1.3.0"), // already above the fix: nothing to recommend here
+		at("o/old", "", "v1.2.0"),
+		at("o/new", "release", "v1.2.0"),
+	}
+	Apply(fs, cmps)
+	if fs[0].Bump != model.BumpNoFix {
+		t.Errorf("o/new: %q %s; want no recommendation", fs[0].RecommendedVersion, fs[0].Bump)
+	}
+	for _, f := range fs[1:] {
+		if f.RecommendedVersion != "v1.2.1" || f.Bump != model.BumpPatch {
+			t.Errorf("%s@%s: %q %s; want v1.2.1 patch", f.Repo, f.Branch, f.RecommendedVersion, f.Bump)
+		}
+	}
+}
+
 func TestBumpTypes(t *testing.T) {
 	for _, c := range []struct {
 		cur, fix string

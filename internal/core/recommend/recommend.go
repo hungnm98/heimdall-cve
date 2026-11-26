@@ -97,8 +97,10 @@ func Plan(findings []model.Finding, cmps dedup.Comparators) []model.UpgradeItem 
 	return items
 }
 
-// group collects dependency findings by (manifest, version-less package), in
-// first-seen order.
+// group collects dependency findings by (repo and branch, manifest,
+// version-less package), in first-seen order. Apply gets the findings of a
+// whole run, so the scope keeps one repo's manifest apart from another's at
+// the same path.
 func group(findings []model.Finding) [][]*model.Finding {
 	idx := map[string]int{}
 	var out [][]*model.Finding
@@ -107,7 +109,7 @@ func group(findings []model.Finding) [][]*model.Finding {
 		if f.Kind != model.KindDependency && f.Kind != "" {
 			continue
 		}
-		k := f.ManifestPath + "\x00" + f.Package.Key()
+		k := f.ScopeKey() + "\x00" + f.ManifestPath + "\x00" + f.Package.Key()
 		j, ok := idx[k]
 		if !ok {
 			j = len(out)
