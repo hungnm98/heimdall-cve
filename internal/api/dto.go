@@ -63,6 +63,7 @@ type repoFilterDTO struct {
 	SkipForks    *bool    `json:"skip_forks,omitempty"`
 	SkipEmpty    *bool    `json:"skip_empty,omitempty"`
 	MaxRepos     int      `json:"max_repos,omitempty"`
+	InactiveDays int      `json:"inactive_days,omitempty"`
 }
 
 type targetInputDTO struct {
@@ -96,7 +97,7 @@ func (in targetInputDTO) toService() service.TargetInput {
 	}
 	if f := in.Filter; f != nil {
 		out.Filter = model.RepoFilter{
-			Include: f.Include, Exclude: f.Exclude, Topics: f.Topics, MaxRepos: f.MaxRepos,
+			Include: f.Include, Exclude: f.Exclude, Topics: f.Topics, MaxRepos: f.MaxRepos, InactiveDays: f.InactiveDays,
 			SkipArchived: orTrue(f.SkipArchived), SkipForks: orTrue(f.SkipForks), SkipEmpty: orTrue(f.SkipEmpty),
 		}
 	}
@@ -137,7 +138,7 @@ func toTarget(t model.TargetSpec) targetDTO {
 			Auth: t.Auth, ListAuth: t.ListAuth, Repos: t.Repos, Schedule: t.Schedule, Enabled: b(t.Enabled),
 			Branches: t.Branches, MaxBranches: t.MaxBranches, Poll: t.Poll,
 			Filter: &repoFilterDTO{
-				Include: t.Filter.Include, Exclude: t.Filter.Exclude, Topics: t.Filter.Topics, MaxRepos: t.Filter.MaxRepos,
+				Include: t.Filter.Include, Exclude: t.Filter.Exclude, Topics: t.Filter.Topics, MaxRepos: t.Filter.MaxRepos, InactiveDays: t.Filter.InactiveDays,
 				SkipArchived: b(t.Filter.SkipArchived), SkipForks: b(t.Filter.SkipForks), SkipEmpty: b(t.Filter.SkipEmpty),
 			},
 		},

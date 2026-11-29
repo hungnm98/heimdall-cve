@@ -30,6 +30,7 @@ targets:
       exclude: ["sandbox-*", "*-archive"]
       skip_archived: true              # default true
       skip_forks: true                 # default true
+      inactive_days: 180               # skip repos with no push for 180 days; default 0 (off)
   - kind: user
     name: some-dev
     auth: gh-pat

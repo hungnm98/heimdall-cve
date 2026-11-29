@@ -127,6 +127,7 @@ type Filters struct {
 	SkipForks    *bool    `mapstructure:"skip_forks"`    // default true
 	SkipEmpty    *bool    `mapstructure:"skip_empty"`    // default true
 	MaxRepos     int      `mapstructure:"max_repos"`
+	InactiveDays int      `mapstructure:"inactive_days"` // skip repos with no push for this many days; 0 = off
 }
 
 // ReportConfig selects report formats and the output dir.
@@ -309,6 +310,7 @@ func (c *Config) ModelTargets() []model.Target {
 				SkipForks:    boolOr(t.Filters.SkipForks, true),
 				SkipEmpty:    boolOr(t.Filters.SkipEmpty, true),
 				MaxRepos:     t.Filters.MaxRepos,
+				InactiveDays: t.Filters.InactiveDays,
 			},
 		}
 		if mt.Provider == "" {

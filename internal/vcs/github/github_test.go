@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/hungnm98/heimdall-cve/internal/gitx"
 	"github.com/hungnm98/heimdall-cve/internal/httpx"
@@ -127,12 +128,12 @@ func newFakeAPI(t *testing.T, src string) *fakeAPI {
 	f.repos = map[string][]map[string]any{
 		"orgs/acme": {
 			repoJSON("acme", "api", 10, map[string]any{"topics": []string{"go"}, "clone_url": "file://" + src}),
-			repoJSON("acme", "web", 5, map[string]any{"topics": []string{"js"}}),
+			repoJSON("acme", "web", 5, map[string]any{"topics": []string{"js"}, "pushed_at": "2020-01-02T03:04:05Z"}),
 			repoJSON("acme", "sandbox-x", 1, nil),
 			repoJSON("acme", "old", 4, map[string]any{"archived": true}),
 			repoJSON("acme", "forked", 4, map[string]any{"fork": true}),
 			repoJSON("acme", "empty", 0, nil),
-			repoJSON("acme", "Lib", 3, map[string]any{"topics": []string{"Go"}}),
+			repoJSON("acme", "Lib", 3, map[string]any{"topics": []string{"Go"}, "pushed_at": time.Now().UTC().Format(time.RFC3339)}),
 		},
 		"users/bob": {repoJSON("bob", "public", 1, nil)},
 		"user":      {repoJSON("bob", "public", 1, nil), repoJSON("bob", "private", 1, map[string]any{"private": true})},
@@ -194,6 +195,14 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 
 func (f *fakeAPI) serveRepo(w http.ResponseWriter, r *http.Request, p string) {
 	name, rest, _ := strings.Cut(p, "/")
+	if rest == "commits" { // last commit on ?sha=: Lib was pushed to lately but its ref is old
+		date := time.Now().UTC().Format(time.RFC3339)
+		if name == "Lib" {
+			date = "2020-01-02T03:04:05Z"
+		}
+		_ = json.NewEncoder(w).Encode([]map[string]any{{"commit": map[string]any{"committer": map[string]any{"date": date}}}})
+		return
+	}
 	if name != "api" {
 		http.NotFound(w, r)
 		return
@@ -347,6 +356,13 @@ func TestFilters(t *testing.T) {
 	rs, err = p.ListRepos(ctx, tg)
 	if err != nil || !slices.Equal(names(rs), []string{"api"}) {
 		t.Fatalf("include+max = %v, %v", names(rs), err)
+	}
+	tg = orgTarget()
+	tg.Filter.InactiveDays = 180
+	rs, err = p.ListRepos(ctx, tg)
+	// web: pushed_at too old; Lib: recent push but its ref's last commit is old.
+	if err != nil || !slices.Equal(names(rs), []string{"api"}) {
+		t.Fatalf("inactive_days = %v, %v", names(rs), err)
 	}
 	tg = orgTarget()
 	tg.Filter = model.RepoFilter{}

@@ -73,6 +73,9 @@ type RepoFilter struct {
 	SkipForks    bool
 	SkipEmpty    bool
 	MaxRepos     int // 0 = unlimited
+	// InactiveDays skips repos with no push for this many days (0 = off).
+	// Only listings that report a push time (the GitHub API) can apply it.
+	InactiveDays int `json:",omitempty"`
 }
 
 // Repo is a repository discovered on a VCS provider.
@@ -90,6 +93,7 @@ type Repo struct {
 	Archived      bool
 	Fork          bool
 	Empty         bool
+	PushedAt      time.Time // last push to any branch; zero when unknown
 	Topics        []string
 	Auth          string // auth profile used to read it
 }

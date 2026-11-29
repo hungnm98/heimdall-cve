@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/hungnm98/heimdall-cve/internal/auth"
 	"github.com/hungnm98/heimdall-cve/internal/httpx"
@@ -108,15 +109,16 @@ type apiRepo struct {
 	Owner struct {
 		Login string `json:"login"`
 	} `json:"owner"`
-	HTMLURL       string   `json:"html_url"`
-	CloneURL      string   `json:"clone_url"`
-	SSHURL        string   `json:"ssh_url"`
-	DefaultBranch string   `json:"default_branch"`
-	Private       bool     `json:"private"`
-	Archived      bool     `json:"archived"`
-	Fork          bool     `json:"fork"`
-	Size          int64    `json:"size"`
-	Topics        []string `json:"topics"`
+	HTMLURL       string    `json:"html_url"`
+	CloneURL      string    `json:"clone_url"`
+	SSHURL        string    `json:"ssh_url"`
+	DefaultBranch string    `json:"default_branch"`
+	Private       bool      `json:"private"`
+	Archived      bool      `json:"archived"`
+	Fork          bool      `json:"fork"`
+	Size          int64     `json:"size"`
+	PushedAt      time.Time `json:"pushed_at"`
+	Topics        []string  `json:"topics"`
 }
 
 func (p *Provider) toRepo(a apiRepo, t model.Target) model.Repo {
@@ -133,9 +135,10 @@ func (p *Provider) toRepo(a apiRepo, t model.Target) model.Repo {
 		Archived:      a.Archived,
 		Fork:          a.Fork,
 		// GitHub reports size 0 (KB) for repositories without commits.
-		Empty:  a.Size == 0,
-		Topics: a.Topics,
-		Auth:   t.Auth,
+		Empty:    a.Size == 0,
+		PushedAt: a.PushedAt,
+		Topics:   a.Topics,
+		Auth:     t.Auth,
 	}
 	if r.Owner == "" {
 		r.Owner = t.Owner
@@ -179,7 +182,7 @@ func (p *Provider) listAPI(ctx context.Context, t model.Target) ([]model.Repo, e
 		next = n
 		for _, a := range page {
 			r := p.toRepo(a, t)
-			if !matchFilter(t.Filter, r) {
+			if !matchFilter(t.Filter, r) || p.inactive(ctx, ts, t.Filter, r) {
 				continue
 			}
 			out = append(out, r)
@@ -189,6 +192,30 @@ func (p *Provider) listAPI(ctx context.Context, t model.Target) ([]model.Repo, e
 		}
 	}
 	return out, nil
+}
+
+// inactive reports whether the ref Heimdall would scan has no commit within
+// f.InactiveDays. pushed_at (checked in matchFilter) counts pushes to any
+// branch, including bot and PR branches, so the scanned ref's last commit is
+// asked for here, one call per repo that got this far. A failed lookup keeps
+// the repo: skipping it would silently drop a live repo from scans.
+func (p *Provider) inactive(ctx context.Context, ts auth.TokenSource, f model.RepoFilter, r model.Repo) bool {
+	if f.InactiveDays <= 0 || r.Ref == "" {
+		return false
+	}
+	var commits []struct {
+		Commit struct {
+			Committer struct {
+				Date time.Time `json:"date"`
+			} `json:"committer"`
+		} `json:"commit"`
+	}
+	u := p.repoURL(r.Owner, r.Name, "commits") + "?per_page=1&sha=" + url.QueryEscape(r.Ref)
+	if _, err := p.getJSON(ctx, ts, r.Owner, u, &commits); err != nil || len(commits) == 0 {
+		p.log.Debug("last commit lookup failed; keeping repo", "repo", r.FullName(), "ref", r.Ref, "err", err)
+		return false
+	}
+	return commits[0].Commit.Committer.Date.Before(time.Now().AddDate(0, 0, -f.InactiveDays))
 }
 
 // isTokenUser reports whether the List token is a token of user owner.

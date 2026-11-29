@@ -665,6 +665,10 @@ components:
         skip_forks: { type: boolean, default: true }
         skip_empty: { type: boolean, default: true }
         max_repos: { type: integer, minimum: 0 }
+        inactive_days:
+          type: integer
+          minimum: 0
+          description: Skip repos with no push for this many days (0 = off). Applied only where the listing reports a push time (GitHub API).
 
     TargetInput:
       type: object

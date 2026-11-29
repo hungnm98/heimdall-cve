@@ -7,6 +7,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/hungnm98/heimdall-cve/internal/auth"
 	"github.com/hungnm98/heimdall-cve/internal/model"
@@ -87,6 +88,9 @@ func (p *Provider) oneRepo(ctx context.Context, t model.Target, owner, name stri
 // like GitHub itself.
 func matchFilter(f model.RepoFilter, r model.Repo) bool {
 	if (f.SkipArchived && r.Archived) || (f.SkipForks && r.Fork) || (f.SkipEmpty && r.Empty) {
+		return false
+	}
+	if f.InactiveDays > 0 && !r.PushedAt.IsZero() && r.PushedAt.Before(time.Now().AddDate(0, 0, -f.InactiveDays)) {
 		return false
 	}
 	name := strings.ToLower(r.Name)
