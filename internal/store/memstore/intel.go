@@ -23,7 +23,8 @@ type intel struct {
 	seq       int64
 	assessed  []model.FindingAssessment // append-only history
 	assessSeq int64
-	reviews   []model.RepoReview // append-only history, oldest first
+	reviews   []model.RepoReview         // append-only history, oldest first
+	issues    map[string]model.RepoIssue // repo → GitHub issue (repoissues.go)
 }
 
 func (s *Store) ReplaceInventory(_ context.Context, repo string, items []model.InventoryItem, _ time.Time) error {
@@ -320,6 +321,10 @@ func (s *Store) AssessmentHistory(_ context.Context, k model.AssessmentKey, limi
 
 func cloneReview(r model.RepoReview) model.RepoReview {
 	r.Evidence, r.Findings, r.Deps = slices.Clone(r.Evidence), slices.Clone(r.Findings), slices.Clone(r.Deps)
+	r.CodeIssues = slices.Clone(r.CodeIssues)
+	if r.CodeScope == "" {
+		r.CodeScope = model.CodeScopeNone
+	}
 	return r
 }
 

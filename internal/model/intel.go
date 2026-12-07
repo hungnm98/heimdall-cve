@@ -130,6 +130,52 @@ type RepoReview struct {
 	Deps       []string // direct dependencies when reviewed ("ecosystem/name@version"), sorted
 	ReviewedBy string
 	ReviewedAt time.Time
+	// CodeScope says how much code the agent read; CodeIssues are the
+	// security issues it found there, worst first.
+	CodeScope  CodeScope
+	CodeIssues []CodeIssue
+}
+
+// CodeScope is the code an agent read for a review.
+type CodeScope string
+
+const (
+	CodeScopeNone CodeScope = "none" // findings and dependencies only
+	CodeScopeFull CodeScope = "full" // the whole repo at HeadSHA
+	CodeScopeDiff CodeScope = "diff" // only BaseSHA..HeadSHA
+)
+
+// CodeIssueStatus places a code issue relative to the previous review.
+type CodeIssueStatus string
+
+const (
+	CodeIssueNew      CodeIssueStatus = "new"      // found in this review
+	CodeIssueOpen     CodeIssueStatus = "open"     // reported before, still there
+	CodeIssueResolved CodeIssueStatus = "resolved" // reported before, gone
+)
+
+// CodeIssue is a security issue an agent found in a repo's code
+// (unverified, like the review it belongs to).
+type CodeIssue struct {
+	Title    string          `json:"title"`
+	Severity Severity        `json:"severity"`
+	File     string          `json:"file"` // path in the repo
+	Line     int             `json:"line"` // 0 = whole file
+	CWE      string          `json:"cwe"`  // e.g. "CWE-89"; may be empty
+	Detail   string          `json:"detail"`
+	Fix      string          `json:"fix"`
+	Status   CodeIssueStatus `json:"status"`
+}
+
+// RepoIssue is the GitHub issue Heimdall keeps for a repo's reviews: opened
+// by the first published review, then one comment per review.
+type RepoIssue struct {
+	Repo         string
+	Number       int
+	URL          string
+	LastReviewID int64 // review last posted
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // InventoryItem is one dependency of one manifest, as last scanned.

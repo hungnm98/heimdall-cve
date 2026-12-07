@@ -176,7 +176,7 @@ var allTools = []string{
 	"list_targets", "list_repos", "get_inventory", "get_analysis_queue", "get_analyses", "get_findings", "get_finding",
 	"get_upgrade_plan", "get_runtime_status", "list_runs", "diff_scans", "list_sources", "triage_queue", "get_assessments",
 	"scan_target", "scan_repo", "get_scan_status", "submit_advisory", "submit_analysis", "submit_assessment", "notify_user",
-	"repo_review_queue", "get_repo_review_context", "submit_repo_review",
+	"repo_review_queue", "get_repo_review_context", "submit_repo_review", "publish_repo_review",
 }
 
 func TestToolsListed(t *testing.T) {
@@ -295,6 +295,7 @@ func TestDisabledTools(t *testing.T) {
 		"notify_user": {map[string]any{"title": "t", "body": "b", "severity": "LOW"}, "--allow-notify"},
 		"submit_repo_review": {map[string]any{"repo": "acme/web", "head_sha": "abcdef1234", "verdict": "ok", "score": 10,
 			"summary": "nothing urgent in this repo", "confidence": "low"}, "--allow-agent-writes"},
+		"publish_repo_review": {map[string]any{"repo": "acme/web"}, "mcp.allow_issues"},
 	}
 	for tool, c := range cases {
 		_, errText := e.call(t, tool, c.args)
@@ -484,7 +485,8 @@ func TestRepoReviewTools(t *testing.T) {
 		t.Fatalf("queue %v", items) // acme/api was never scanned
 	}
 	c := e.ok(t, "get_repo_review_context", map[string]any{"repo": "acme/web"})
-	if c["mode"] != "full" || c["head_sha"] != "abcdef1234567890" || len(list(t, c, "open_findings")) != 3 || c["direct_deps"] != float64(3) {
+	if c["mode"] != "full" || c["head_sha"] != "abcdef1234567890" || len(list(t, c, "open_findings")) != 3 || c["direct_deps"] != float64(3) ||
+		c["clone_url"] != "git@github.com:acme/web.git" || !strings.Contains(c["instructions"].(string), "clone_url") {
 		t.Fatalf("full context %v", c)
 	}
 	if _, errText := e.call(t, "submit_repo_review", map[string]any{"repo": "acme/web", "head_sha": "0000000", "verdict": "ok",
@@ -492,8 +494,11 @@ func TestRepoReviewTools(t *testing.T) {
 		t.Fatalf("stale head error %q", errText)
 	}
 	r := e.ok(t, "submit_repo_review", map[string]any{"repo": "acme/web", "head_sha": "abcdef1", "verdict": "action-required",
-		"score": 85, "summary": "left-pad is in CISA KEV: upgrade to 1.0.1 now", "confidence": "high"})
-	if r["head_sha"] != "abcdef1234567890" || r["open_findings_seen"] != float64(3) || r["reviewed_by"] != "mcp:test-agent" {
+		"score": 85, "summary": "left-pad is in CISA KEV: upgrade to 1.0.1 now", "confidence": "high", "code_scope": "full",
+		"code_issues": []map[string]any{{"title": "Admin route without role check", "severity": "HIGH", "file": "routes/admin.js",
+			"line": 12, "cwe": "CWE-862", "detail": "any logged-in user can call it", "fix": "require the admin role"}}})
+	if r["head_sha"] != "abcdef1234567890" || r["open_findings_seen"] != float64(3) || r["reviewed_by"] != "mcp:test-agent" ||
+		r["code_scope"] != "full" || len(list(t, r, "code_issues")) != 1 {
 		t.Fatalf("review %v", r)
 	}
 	c = e.ok(t, "get_repo_review_context", map[string]any{"repo": "acme/web"})

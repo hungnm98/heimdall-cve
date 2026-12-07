@@ -123,3 +123,17 @@ secrets:
 concurrency:
   repos: 8
   http_per_host: 4
+
+# `heimdall mcp`: what AI agents may do (all off by default; flags can only enable).
+# mcp:
+#   allow_agent_writes: false
+#   allow_notify: false
+#   allow_scan: false
+#   allow_issues: false        # publish_repo_review: post agent reviews to GitHub issues (needs issues.auth)
+
+# Publish agent repo reviews to a GitHub issue per repo (web UI button, MCP publish_repo_review).
+# auth names a token auth profile (config or web UI) allowed to write issues on the repos:
+# a fine-grained token with "Issues: read and write" on them.
+# issues:
+#   auth: gh-issues
+#   labels: [heimdall-security] # default; applied only if the token has push access

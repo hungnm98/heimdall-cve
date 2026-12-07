@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -103,7 +104,8 @@ func repoDelta(r model.RepoReview, rec model.RepoRecord, sn repoSnapshot) RepoDe
 	slices.Sort(ids)
 	d.ResolvedFindings, _ = sortedDiff(r.Findings, ids)
 	d.RemovedDeps, d.AddedDeps = sortedDiff(r.Deps, sn.deps)
-	if d.SinceSHA != "" && d.HeadSHA != "" && d.SinceSHA != d.HeadSHA && rec.Provider == "github" && rec.HTMLURL != "" {
+	d.CodeChanged = d.SinceSHA != "" && d.HeadSHA != "" && d.SinceSHA != d.HeadSHA
+	if d.CodeChanged && rec.Provider == "github" && rec.HTMLURL != "" {
 		d.CompareURL = strings.TrimSuffix(rec.HTMLURL, "/") + "/compare/" + d.SinceSHA + "..." + d.HeadSHA
 	}
 	return d
@@ -138,7 +140,7 @@ func (s *intelSvc) RepoReviewContext(ctx context.Context, repo string, historyLi
 	if err != nil {
 		return nil, err
 	}
-	c := &RepoReviewContext{Repo: *rec, Mode: ReviewFull}
+	c := &RepoReviewContext{Repo: *rec, Mode: ReviewFull, CloneURL: cloneURL(*rec)}
 	if len(reviews) == 0 {
 		c.OpenTotal, c.DirectDeps = len(sn.open), len(sn.deps)
 		c.OpenFindings = sn.open[:min(len(sn.open), reviewContextFindings)]
@@ -206,15 +208,27 @@ func (s *intelSvc) RepoReviewQueue(ctx context.Context, limit int, includeClean 
 		if d.Empty() {
 			continue
 		}
+		code := ""
+		if d.CodeChanged {
+			code = ", code changed (" + short(d.SinceSHA) + ".." + short(d.HeadSHA) + ")"
+		}
 		out = append(out, RepoReviewQueueItem{Repo: rec, Latest: &r, Mode: ReviewDelta,
 			NewFindings: len(d.NewFindings), ResolvedFindings: len(d.ResolvedFindings), DepChanges: len(d.AddedDeps) + len(d.RemovedDeps),
-			Reason: fmt.Sprintf("changed since the review of %s: %d new finding(s), %d resolved, %d dependency change(s)",
-				short(r.HeadSHA), len(d.NewFindings), len(d.ResolvedFindings), len(d.AddedDeps)+len(d.RemovedDeps))})
+			Reason: fmt.Sprintf("changed since the review of %s: %d new finding(s), %d resolved, %d dependency change(s)%s",
+				short(r.HeadSHA), len(d.NewFindings), len(d.ResolvedFindings), len(d.AddedDeps)+len(d.RemovedDeps), code)})
 	}
 	return out, nil
 }
 
 func short(sha string) string { return sha[:min(len(sha), 12)] }
+
+// cloneURL is the SSH URL of a repo ("" when unknown).
+func cloneURL(r model.RepoRecord) string {
+	if r.Host == "" || r.Owner == "" || r.Name == "" {
+		return ""
+	}
+	return "git@" + r.Host + ":" + r.Owner + "/" + r.Name + ".git"
+}
 
 func (s *intelSvc) SubmitRepoReview(ctx context.Context, actor Actor, in RepoReviewInput) (*model.RepoReview, error) {
 	if err := s.writesAllowed(); err != nil {
@@ -252,6 +266,14 @@ func (s *intelSvc) SubmitRepoReview(ctx context.Context, actor Actor, in RepoRev
 	}
 	evidence := evidenceURLs(fe, in.Evidence)
 	conf := checkConfidence(fe, in.Confidence)
+	scope, issues := checkCode(fe, in.CodeScope, in.CodeIssues)
+	prev, err := s.st.RepoReviews(ctx, repo, 1)
+	if err != nil {
+		return nil, err
+	}
+	if scope == model.CodeScopeDiff && len(prev) == 0 {
+		fe.add("code_scope", "diff needs an earlier review: the first review reads the full repo")
+	}
 	if err := fe.err(); err != nil {
 		return nil, err
 	}
@@ -262,14 +284,13 @@ func (s *intelSvc) SubmitRepoReview(ctx context.Context, actor Actor, in RepoRev
 	r := &model.RepoReview{
 		Repo: repo, Branch: rec.LastRef, HeadSHA: rec.LastHeadSHA, Verdict: verdict, Score: in.Score, Summary: summary,
 		Evidence: evidence, Confidence: conf, Deps: sn.deps, ReviewedBy: actorName(actor), ReviewedAt: s.now(),
+		CodeScope: scope, CodeIssues: issues,
 	}
 	for _, f := range sn.open {
 		r.Findings = append(r.Findings, f.ID)
 	}
 	slices.Sort(r.Findings)
-	if prev, err := s.st.RepoReviews(ctx, repo, 1); err != nil {
-		return nil, err
-	} else if len(prev) == 1 {
+	if len(prev) == 1 {
 		r.BaseSHA = prev[0].HeadSHA
 	}
 	if err := s.st.SaveRepoReview(ctx, r); err != nil {
@@ -277,7 +298,84 @@ func (s *intelSvc) SubmitRepoReview(ctx context.Context, actor Actor, in RepoRev
 	}
 	s.audit(ctx, actor, "agent.repo_review.submit", "repo", repo, map[string]any{
 		"review_id": r.ID, "head_sha": r.HeadSHA, "base_sha": r.BaseSHA, "verdict": string(verdict), "score": r.Score,
-		"confidence": string(conf), "evidence": evidence,
+		"confidence": string(conf), "evidence": evidence, "code_scope": string(scope), "code_issues": len(issues),
 	})
 	return r, nil
+}
+
+const (
+	maxCodeIssues    = 100
+	maxCodeIssueText = 4000
+)
+
+var (
+	cwePattern  = regexp.MustCompile(`^CWE-[0-9]{1,5}$`)
+	codeScopes  = []model.CodeScope{model.CodeScopeNone, model.CodeScopeFull, model.CodeScopeDiff}
+	issueStates = []model.CodeIssueStatus{model.CodeIssueNew, model.CodeIssueOpen, model.CodeIssueResolved}
+)
+
+// checkCode validates the code part of a review and returns the issues
+// cleaned up, worst first (resolved ones last).
+func checkCode(fe fieldErrors, scope model.CodeScope, in []model.CodeIssue) (model.CodeScope, []model.CodeIssue) {
+	scope = model.CodeScope(strings.ToLower(strings.TrimSpace(string(scope))))
+	if scope == "" {
+		scope = model.CodeScopeNone
+	}
+	if !slices.Contains(codeScopes, scope) {
+		fe.add("code_scope", "must be none, full or diff")
+	}
+	if len(in) > 0 && scope == model.CodeScopeNone {
+		fe.add("code_issues", "code issues need code_scope full or diff")
+	}
+	if len(in) > maxCodeIssues {
+		fe.add("code_issues", fmt.Sprintf("at most %d", maxCodeIssues))
+		return scope, nil
+	}
+	out := make([]model.CodeIssue, 0, len(in))
+	for i, c := range in {
+		at := func(f string) string { return fmt.Sprintf("code_issues[%d].%s", i, f) }
+		c.Title, c.File, c.Detail, c.Fix = strings.TrimSpace(c.Title), strings.TrimSpace(c.File), strings.TrimSpace(c.Detail), strings.TrimSpace(c.Fix)
+		c.CWE = strings.ToUpper(strings.TrimSpace(c.CWE))
+		if n := len([]rune(c.Title)); n < 5 || n > 200 {
+			fe.add(at("title"), "5 to 200 characters")
+		}
+		sev := model.ParseSeverity(string(c.Severity))
+		if sev == model.SeverityUnknown && !strings.EqualFold(string(c.Severity), string(model.SeverityUnknown)) {
+			fe.add(at("severity"), "CRITICAL, HIGH, MEDIUM, LOW or UNKNOWN")
+		}
+		c.Severity = sev
+		if c.File == "" || len(c.File) > 500 || strings.HasPrefix(c.File, "/") || slices.Contains(strings.Split(c.File, "/"), "..") {
+			fe.add(at("file"), "a path relative to the repo root")
+		}
+		if c.Line < 0 {
+			fe.add(at("line"), "0 (whole file) or a line number")
+		}
+		if c.CWE != "" && !cwePattern.MatchString(c.CWE) {
+			fe.add(at("cwe"), "like CWE-89, or empty")
+		}
+		if c.Detail == "" || len([]rune(c.Detail)) > maxCodeIssueText {
+			fe.add(at("detail"), fmt.Sprintf("1 to %d characters", maxCodeIssueText))
+		}
+		if len([]rune(c.Fix)) > maxCodeIssueText {
+			fe.add(at("fix"), fmt.Sprintf("at most %d characters", maxCodeIssueText))
+		}
+		c.Status = model.CodeIssueStatus(strings.ToLower(strings.TrimSpace(string(c.Status))))
+		if c.Status == "" {
+			c.Status = model.CodeIssueNew
+		}
+		if !slices.Contains(issueStates, c.Status) {
+			fe.add(at("status"), "new, open or resolved")
+		}
+		out = append(out, c)
+	}
+	slices.SortStableFunc(out, func(a, b model.CodeIssue) int {
+		if ra, rb := a.Status == model.CodeIssueResolved, b.Status == model.CodeIssueResolved; ra != rb {
+			if ra {
+				return 1
+			}
+			return -1
+		}
+		return b.Severity.Rank() - a.Severity.Rank()
+	})
+	return scope, out
 }

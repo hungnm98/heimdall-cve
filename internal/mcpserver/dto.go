@@ -383,29 +383,36 @@ func toJob(j model.Job) jobOut {
 // ---- repo reviews ----
 
 type repoReviewOut struct {
-	ID         int64    `json:"id"`
-	Repo       string   `json:"repo"`
-	Branch     string   `json:"branch,omitempty"`
-	HeadSHA    string   `json:"head_sha"`
-	BaseSHA    string   `json:"base_sha,omitempty"` // the review this one built on
-	Verdict    string   `json:"verdict"`
-	Score      float64  `json:"score"`
-	Summary    string   `json:"summary"`
-	Evidence   []string `json:"evidence,omitempty"`
-	Confidence string   `json:"confidence"`
-	Findings   int      `json:"open_findings_seen"`
-	Deps       int      `json:"direct_deps_seen"`
-	ReviewedBy string   `json:"reviewed_by"`
-	ReviewedAt string   `json:"reviewed_at"`
+	ID         int64             `json:"id"`
+	Repo       string            `json:"repo"`
+	Branch     string            `json:"branch,omitempty"`
+	HeadSHA    string            `json:"head_sha"`
+	BaseSHA    string            `json:"base_sha,omitempty"` // the review this one built on
+	Verdict    string            `json:"verdict"`
+	Score      float64           `json:"score"`
+	Summary    string            `json:"summary"`
+	Evidence   []string          `json:"evidence,omitempty"`
+	Confidence string            `json:"confidence"`
+	Findings   int               `json:"open_findings_seen"`
+	Deps       int               `json:"direct_deps_seen"`
+	ReviewedBy string            `json:"reviewed_by"`
+	ReviewedAt string            `json:"reviewed_at"`
+	CodeScope  string            `json:"code_scope"`
+	CodeIssues []model.CodeIssue `json:"code_issues,omitempty"`
 }
 
 func toRepoReview(r model.RepoReview) repoReviewOut {
+	scope := r.CodeScope
+	if scope == "" {
+		scope = model.CodeScopeNone
+	}
 	return repoReviewOut{ID: r.ID, Repo: r.Repo, Branch: r.Branch, HeadSHA: r.HeadSHA, BaseSHA: r.BaseSHA, Verdict: string(r.Verdict),
 		Score: r.Score, Summary: r.Summary, Evidence: r.Evidence, Confidence: string(r.Confidence), Findings: len(r.Findings),
-		Deps: len(r.Deps), ReviewedBy: r.ReviewedBy, ReviewedAt: ts(r.ReviewedAt)}
+		Deps: len(r.Deps), ReviewedBy: r.ReviewedBy, ReviewedAt: ts(r.ReviewedAt), CodeScope: string(scope), CodeIssues: r.CodeIssues}
 }
 
 type deltaOut struct {
+	CodeChanged      bool         `json:"code_changed"` // review git diff since_sha..head_sha
 	SinceSHA         string       `json:"since_sha"`
 	HeadSHA          string       `json:"head_sha"`
 	NewFindings      []findingOut `json:"new_findings"`
@@ -419,6 +426,8 @@ type reviewContextOut struct {
 	Repo         string          `json:"repo"`
 	Branch       string          `json:"branch,omitempty"`
 	HeadSHA      string          `json:"head_sha"`
+	CloneURL     string          `json:"clone_url,omitempty"` // check the code out at head_sha
+	HTMLURL      string          `json:"html_url,omitempty"`
 	Mode         string          `json:"mode"` // full, delta or fresh
 	Instructions string          `json:"instructions"`
 	Latest       *repoReviewOut  `json:"latest_review,omitempty"`

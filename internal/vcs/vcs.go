@@ -64,6 +64,16 @@ type Credentials struct {
 	List auth.Credentials // used to list repos; equals Read unless list_auth is set
 }
 
+// IssueTracker is an optional Provider capability: issues on a repo.
+type IssueTracker interface {
+	// CreateIssue opens an issue and returns its number and web URL.
+	CreateIssue(ctx context.Context, r model.Repo, title, body string, labels []string) (number int, url string, err error)
+	// CommentIssue adds a comment and returns its web URL.
+	CommentIssue(ctx context.Context, r model.Repo, number int, body string) (url string, err error)
+	// IssueOpen reports whether issue number is open (false if closed or gone).
+	IssueOpen(ctx context.Context, r model.Repo, number int) (bool, error)
+}
+
 // Factory builds a Provider. cfg holds provider options such as base_url.
 type Factory func(cfg plugin.Config, creds Credentials, deps plugin.Deps) (Provider, error)
 

@@ -53,6 +53,11 @@ type Intel interface {
 	// LatestRepoReviews returns the newest review of each of repos that has
 	// one (nil repos = every repo), ordered by repo.
 	LatestRepoReviews(ctx context.Context, repos []string) ([]model.RepoReview, error)
+
+	// GetRepoIssue returns the GitHub issue kept for repo (ErrNotFound if none).
+	GetRepoIssue(ctx context.Context, repo string) (*model.RepoIssue, error)
+	// SaveRepoIssue creates or replaces the issue of i.Repo (sets the times).
+	SaveRepoIssue(ctx context.Context, i *model.RepoIssue) error
 }
 
 // InventoryFilter selects inventory items. Zero fields do not filter.

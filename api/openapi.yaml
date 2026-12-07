@@ -347,6 +347,25 @@ paths:
               schema: { $ref: "#/components/schemas/RepoReviewStatus" }
         "404": { $ref: "#/components/responses/Problem" }
 
+  /repos/{owner}/{name}/review/issue:
+    parameters:
+      - { name: owner, in: path, required: true, schema: { type: string } }
+      - { name: name, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [repos]
+      operationId: publishRepoReview
+      summary: Post the latest review to the repo's GitHub issue (opened on first use, then a comment per review)
+      responses:
+        "200":
+          description: Published
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RepoIssuePublished" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "502": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+
   /repos/{owner}/{name}/scan-branch:
     parameters:
       - { name: owner, in: path, required: true, schema: { type: string } }
@@ -1232,7 +1251,7 @@ components:
 
     RepoReview:
       type: object
-      required: [id, head_sha, verdict, score, summary, evidence, confidence, reviewed_by, reviewed_at]
+      required: [id, head_sha, verdict, score, summary, evidence, confidence, reviewed_by, reviewed_at, code_scope, code_issues]
       properties:
         id: { type: integer, format: int64 }
         branch: { type: string }
@@ -1245,6 +1264,43 @@ components:
         confidence: { $ref: "#/components/schemas/Confidence" }
         reviewed_by: { type: string }
         reviewed_at: { type: string, format: date-time }
+        code_scope: { $ref: "#/components/schemas/CodeScope" }
+        code_issues: { type: array, items: { $ref: "#/components/schemas/CodeIssue" }, description: Security issues the agent found in the code, worst first }
+
+    CodeScope:
+      type: string
+      enum: [none, full, diff]
+      description: "Code the agent read: none (findings and dependencies only), full (the whole repo at head_sha), diff (only the change since base_sha)"
+
+    CodeIssue:
+      type: object
+      required: [title, severity, file, line, cwe, detail, fix, status]
+      properties:
+        title: { type: string }
+        severity: { $ref: "#/components/schemas/Severity" }
+        file: { type: string, description: Path in the repo }
+        line: { type: integer, minimum: 0, description: "0 = whole file" }
+        cwe: { type: string, description: "e.g. CWE-89; may be empty" }
+        detail: { type: string, description: Markdown }
+        fix: { type: string, description: Markdown }
+        status: { type: string, enum: [new, open, resolved], description: "new: found in this review; open: reported before, still there; resolved: reported before, gone" }
+
+    RepoIssue:
+      type: object
+      required: [number, url, last_review_id, published_latest]
+      properties:
+        number: { type: integer }
+        url: { type: string }
+        last_review_id: { type: integer, format: int64, description: Review last posted to the issue }
+        published_latest: { type: boolean, description: The latest review is already on the issue }
+
+    RepoIssuePublished:
+      type: object
+      required: [number, url, created]
+      properties:
+        number: { type: integer }
+        url: { type: string, description: The issue, or the new comment on it }
+        created: { type: boolean, description: true = the issue was opened now; false = a comment was added }
 
     RepoReviewBrief:
       type: object
@@ -1258,20 +1314,23 @@ components:
 
     RepoReviewStatus:
       type: object
-      required: [status, head_sha, history]
+      required: [status, head_sha, history, issues_enabled]
       properties:
         status:
           type: string
           enum: [none, current, outdated]
-          description: "none: never reviewed; current: no finding or direct dependency changed since the latest review; outdated: some did"
+          description: "none: never reviewed; current: nothing changed since the latest review; outdated: findings, direct dependencies or the code (head moved) changed"
         head_sha: { type: string, description: The repo's last scanned head }
+        issues_enabled: { type: boolean, description: "GitHub issues are configured (issues.auth): the review can be published" }
+        issue: { $ref: "#/components/schemas/RepoIssue" }
         latest: { $ref: "#/components/schemas/RepoReview" }
         history: { type: array, items: { $ref: "#/components/schemas/RepoReview" }, description: Earlier reviews, newest first }
         delta:
           type: object
           description: What changed since the latest review
-          required: [since_sha, head_sha, new_findings, resolved_findings, added_deps, removed_deps]
+          required: [since_sha, head_sha, new_findings, resolved_findings, added_deps, removed_deps, code_changed]
           properties:
+            code_changed: { type: boolean, description: The head moved since the review (code to review in the diff) }
             since_sha: { type: string }
             head_sha: { type: string }
             new_findings: { type: array, items: { type: string }, description: Finding ids }

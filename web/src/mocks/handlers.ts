@@ -259,6 +259,12 @@ export const handlers = [
   ),
   http.get(p("/repos/:owner/:name"), ({ params }) => handle(() => db.getRepo(String(params.owner), String(params.name)))),
   http.get(p("/repos/:owner/:name/review"), ({ params }) => handle(() => db.getRepoReview(String(params.owner), String(params.name)))),
+  http.post(p("/repos/:owner/:name/review/issue"), ({ request, params }) =>
+    handle(() => {
+      csrf(request);
+      return db.publishRepoReview(String(params.owner), String(params.name));
+    }),
+  ),
   http.get(p("/repos/:owner/:name/branches"), ({ request, params }) =>
     handle(() => {
       const url = new URL(request.url);

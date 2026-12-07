@@ -317,14 +317,27 @@ func (s *Store) queryAssessments(ctx context.Context, sql string, args ...any) (
 }
 
 const repoReviewCols = `id, repo, branch, head_sha, base_sha, verdict, score, summary, evidence, confidence,
-	findings, deps, reviewed_by, reviewed_at`
+	findings, deps, reviewed_by, reviewed_at, code_scope, code_issues`
 
 func (s *Store) SaveRepoReview(ctx context.Context, r *model.RepoReview) error {
+	scope := r.CodeScope
+	if scope == "" {
+		scope = model.CodeScopeNone
+	}
+	ci := r.CodeIssues
+	if ci == nil {
+		ci = []model.CodeIssue{}
+	}
+	issues, err := json.Marshal(ci)
+	if err != nil {
+		return fmt.Errorf("encode code issues: %w", err)
+	}
 	return s.pool.QueryRow(ctx, `INSERT INTO repo_reviews
-		(repo, branch, head_sha, base_sha, verdict, score, summary, evidence, confidence, findings, deps, reviewed_by, reviewed_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+		(repo, branch, head_sha, base_sha, verdict, score, summary, evidence, confidence, findings, deps, reviewed_by, reviewed_at,
+		 code_scope, code_issues)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
 		r.Repo, r.Branch, r.HeadSHA, r.BaseSHA, string(r.Verdict), r.Score, r.Summary, nonNil(r.Evidence),
-		string(r.Confidence), nonNil(r.Findings), nonNil(r.Deps), r.ReviewedBy, r.ReviewedAt,
+		string(r.Confidence), nonNil(r.Findings), nonNil(r.Deps), r.ReviewedBy, r.ReviewedAt, string(scope), issues,
 	).Scan(&r.ID)
 }
 
@@ -356,12 +369,16 @@ func (s *Store) queryRepoReviews(ctx context.Context, sql string, args ...any) (
 	var out []model.RepoReview
 	for rows.Next() {
 		var r model.RepoReview
-		var verdict, conf string
+		var verdict, conf, scope string
+		var issues []byte
 		if err := rows.Scan(&r.ID, &r.Repo, &r.Branch, &r.HeadSHA, &r.BaseSHA, &verdict, &r.Score, &r.Summary, &r.Evidence,
-			&conf, &r.Findings, &r.Deps, &r.ReviewedBy, &r.ReviewedAt); err != nil {
+			&conf, &r.Findings, &r.Deps, &r.ReviewedBy, &r.ReviewedAt, &scope, &issues); err != nil {
 			return nil, err
 		}
-		r.Verdict, r.Confidence = model.RepoVerdict(verdict), model.Confidence(conf)
+		if err := json.Unmarshal(issues, &r.CodeIssues); err != nil {
+			return nil, fmt.Errorf("decode repo review %d code issues: %w", r.ID, err)
+		}
+		r.Verdict, r.Confidence, r.CodeScope = model.RepoVerdict(verdict), model.Confidence(conf), model.CodeScope(scope)
 		out = append(out, r)
 	}
 	return out, rows.Err()

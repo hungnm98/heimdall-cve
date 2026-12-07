@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -86,6 +87,20 @@ func TestRepoReviewFlow(t *testing.T) {
 	if _, err := in.SubmitRepoReview(ctx, "agent", bad); !errors.As(err, &ve) || ve.Fields["verdict"] == "" || ve.Fields["summary"] == "" {
 		t.Fatalf("bad verdict and summary must be rejected: %v", err)
 	}
+	bad = good
+	bad.CodeScope = model.CodeScopeDiff // no earlier review to diff against
+	bad.CodeIssues = []model.CodeIssue{{Title: "x", Severity: "bad", File: "../etc/passwd", Line: -1, CWE: "89", Detail: "", Status: "maybe"}}
+	if _, err := in.SubmitRepoReview(ctx, "agent", bad); !errors.As(err, &ve) || ve.Fields["code_scope"] == "" ||
+		ve.Fields["code_issues[0].title"] == "" || ve.Fields["code_issues[0].severity"] == "" || ve.Fields["code_issues[0].file"] == "" ||
+		ve.Fields["code_issues[0].line"] == "" || ve.Fields["code_issues[0].cwe"] == "" || ve.Fields["code_issues[0].detail"] == "" ||
+		ve.Fields["code_issues[0].status"] == "" {
+		t.Fatalf("bad code part must be rejected: %v", err)
+	}
+	bad = good
+	bad.CodeIssues = []model.CodeIssue{{Title: "Issue without code read", Severity: "LOW", File: "a.go", Detail: "x"}}
+	if _, err := in.SubmitRepoReview(ctx, "agent", bad); !errors.As(err, &ve) || ve.Fields["code_issues"] == "" {
+		t.Fatalf("code issues with scope none must be rejected: %v", err)
+	}
 	r1, err := in.SubmitRepoReview(ctx, "agent", good)
 	must(t, err)
 	if r1.HeadSHA != "aaaaaaaa1111" || r1.Branch != "main" || r1.BaseSHA != "" || len(r1.Findings) != 1 ||
@@ -102,9 +117,10 @@ func TestRepoReviewFlow(t *testing.T) {
 		t.Fatalf("queue after review: %+v", q)
 	}
 
-	// A new head without a finding or dependency change stays fresh.
+	// A new head is code to review, even without a finding or dependency change.
 	must(t, e.st.MarkRepoScanned(ctx, "acme/api", "main", "cccccccc2222", t0.Add(time.Hour)))
-	if c, _ := in.RepoReviewContext(ctx, "acme/api", 5); c.Mode != service.ReviewFresh || c.Delta.CompareURL == "" {
+	if c, _ := in.RepoReviewContext(ctx, "acme/api", 5); c.Mode != service.ReviewDelta || !c.Delta.CodeChanged ||
+		c.Delta.CompareURL == "" || len(c.Delta.NewFindings) != 0 || c.CloneURL != "git@github.com:acme/api.git" {
 		t.Fatalf("moved head, same findings: %+v", c)
 	}
 
@@ -115,21 +131,32 @@ func TestRepoReviewFlow(t *testing.T) {
 	c, err = in.RepoReviewContext(ctx, "acme/api", 5)
 	must(t, err)
 	d := c.Delta
-	if c.Mode != service.ReviewDelta || len(d.NewFindings) != 1 || d.NewFindings[0].AdvisoryID != "GHSA-2" ||
+	if c.Mode != service.ReviewDelta || !d.CodeChanged || len(d.NewFindings) != 1 || d.NewFindings[0].AdvisoryID != "GHSA-2" ||
 		len(d.ResolvedFindings) != 1 || len(d.AddedDeps) != 1 || d.AddedDeps[0] != "npm/lodash@4.17.21" ||
 		len(d.RemovedDeps) != 1 || d.SinceSHA != "aaaaaaaa1111" || d.HeadSHA != "cccccccc2222" ||
 		d.CompareURL != "https://github.com/acme/api/compare/aaaaaaaa1111...cccccccc2222" {
 		t.Fatalf("delta: %+v", d)
 	}
 	q, _ = in.RepoReviewQueue(ctx, 0, false)
-	if len(q) != 1 || q[0].Mode != service.ReviewDelta || q[0].NewFindings != 1 || q[0].ResolvedFindings != 1 || q[0].DepChanges != 2 {
+	if len(q) != 1 || q[0].Mode != service.ReviewDelta || q[0].NewFindings != 1 || q[0].ResolvedFindings != 1 || q[0].DepChanges != 2 ||
+		!strings.Contains(q[0].Reason, "code changed") {
 		t.Fatalf("queue with a delta: %+v", q)
 	}
 
-	// The next review builds on the previous one, which becomes history.
+	// The next review builds on the previous one, which becomes history; it
+	// reads the diff and keeps the earlier code issues with their status.
 	good.HeadSHA, good.Verdict = "cccccccc2222", model.RepoVerdictActionRequired
+	good.CodeScope, good.CodeIssues = model.CodeScopeDiff, []model.CodeIssue{
+		{Title: "Old weak hash, now fixed", Severity: model.SeverityLow, File: "auth/hash.go", Line: 3, Detail: "md5", Status: model.CodeIssueResolved},
+		{Title: "SQL built from request input", Severity: "high", File: "api/orders.go", Line: 42, CWE: "cwe-89",
+			Detail: "`q` is concatenated into the query", Fix: "use a placeholder"},
+	}
 	r2, err := in.SubmitRepoReview(ctx, "agent", good)
 	must(t, err)
+	if r2.CodeScope != model.CodeScopeDiff || len(r2.CodeIssues) != 2 || r2.CodeIssues[0].Severity != model.SeverityHigh ||
+		r2.CodeIssues[0].CWE != "CWE-89" || r2.CodeIssues[0].Status != model.CodeIssueNew || r2.CodeIssues[1].Status != model.CodeIssueResolved {
+		t.Fatalf("code issues (worst first, resolved last): %+v", r2.CodeIssues)
+	}
 	c, _ = in.RepoReviewContext(ctx, "acme/api", 5)
 	if r2.BaseSHA != "aaaaaaaa1111" || c.Mode != service.ReviewFresh || c.Latest.ID != r2.ID || len(c.History) != 1 || c.History[0].ID != r1.ID {
 		t.Fatalf("second review: %+v / %+v", r2, c)

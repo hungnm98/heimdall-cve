@@ -167,13 +167,26 @@ type reviewContextIn struct {
 }
 
 type repoReviewIn struct {
-	Repo       string   `json:"repo" jsonschema:"owner/name"`
-	HeadSHA    string   `json:"head_sha" jsonschema:"head_sha from get_repo_review_context (the commit you reviewed; 7+ characters)"`
-	Verdict    string   `json:"verdict" jsonschema:"ok, watch or action-required"`
-	Score      float64  `json:"score" jsonschema:"your risk for the repo, 0 to 100"`
-	Summary    string   `json:"summary" jsonschema:"the repo's security state for its team: what matters, what to do first, what changed since the previous review; 20 to 4000 characters, Markdown"`
-	Evidence   []string `json:"evidence,omitempty" jsonschema:"https URLs you relied on"`
-	Confidence string   `json:"confidence" jsonschema:"low, medium or high"`
+	Repo       string        `json:"repo" jsonschema:"owner/name"`
+	HeadSHA    string        `json:"head_sha" jsonschema:"head_sha from get_repo_review_context (the commit you reviewed; 7+ characters)"`
+	Verdict    string        `json:"verdict" jsonschema:"ok, watch or action-required"`
+	Score      float64       `json:"score" jsonschema:"your risk for the repo, 0 to 100"`
+	Summary    string        `json:"summary" jsonschema:"the repo's security state for its team: what matters, what to do first, what changed since the previous review; 20 to 4000 characters, Markdown"`
+	Evidence   []string      `json:"evidence,omitempty" jsonschema:"https URLs you relied on"`
+	Confidence string        `json:"confidence" jsonschema:"low, medium or high"`
+	CodeScope  string        `json:"code_scope,omitempty" jsonschema:"code you read: full (the whole repo at head_sha; required for the first review), diff (only base..head since the latest review) or none (findings and dependencies only, default)"`
+	CodeIssues []codeIssueIn `json:"code_issues,omitempty" jsonschema:"security issues found in the code (max 100); in diff mode also list the latest review's issues as open (still there) or resolved (fixed)"`
+}
+
+type codeIssueIn struct {
+	Title    string `json:"title" jsonschema:"short title, 5 to 200 characters"`
+	Severity string `json:"severity" jsonschema:"CRITICAL, HIGH, MEDIUM or LOW: impact if exploited in this service"`
+	File     string `json:"file" jsonschema:"path relative to the repo root"`
+	Line     int    `json:"line,omitempty" jsonschema:"line number at head_sha; 0 = whole file"`
+	CWE      string `json:"cwe,omitempty" jsonschema:"e.g. CWE-89"`
+	Detail   string `json:"detail" jsonschema:"what is wrong and how it can be exploited, Markdown, max 4000 characters; never paste secrets"`
+	Fix      string `json:"fix,omitempty" jsonschema:"how to fix it, Markdown"`
+	Status   string `json:"status,omitempty" jsonschema:"new (default), open (reported before, still there) or resolved (reported before, now fixed)"`
 }
 
 type assessmentsIn struct {
@@ -201,7 +214,7 @@ func (s *Server) addTools() {
 	addTool(s, "triage_queue", "Open findings to assess next (HIGH+ by default, KEV and malicious always), without a fresh agent assessment, highest priority first. One item per advisory and package version covers every repo listed. Each item says why.", s.triageQueue)
 	addTool(s, "get_assessments", "Agent assessments of a finding (repo-wide and for its repo), newest first.", s.getAssessments)
 	addTool(s, "repo_review_queue", "Repos to review next, most at risk first: never reviewed (with open findings unless include_clean), or reviewed but with new or resolved findings or changed direct dependencies since. A repo whose head moved without such a change is not listed. Each item says why.", s.repoReviewQueue)
-	addTool(s, "get_repo_review_context", "Everything to review one repo, sized to the work: mode full (never reviewed: open findings and dependency count), delta (only what changed since the latest review: new and resolved findings, added and removed direct dependencies, a compare URL) or fresh (nothing to do). Includes the latest and previous reviews to build on.", s.getRepoReviewContext)
+	addTool(s, "get_repo_review_context", "Everything to review one repo, sized to the work: mode full (never reviewed: open findings, dependency count, read the whole code), delta (only what changed since the latest review: new and resolved findings, added and removed direct dependencies, code_changed with since_sha..head_sha to diff) or fresh (nothing to do). Includes clone_url and head_sha to check the code out, and the latest and previous reviews (with their code issues) to build on.", s.getRepoReviewContext)
 	addTool(s, "get_upgrade_plan", "Per-package upgrade plan of a repo (recommended version, bump size, advisories fixed).", s.getUpgradePlan)
 	addTool(s, "get_runtime_status", "Runtime support status (Go/Node/Ruby EOL) of a repo, or open runtime findings across all repos.", s.getRuntimeStatus)
 	addTool(s, "list_runs", "Scan runs, newest first, with stats. Paginated.", s.listRuns)
@@ -213,7 +226,8 @@ func (s *Server) addTools() {
 	addTool(s, "submit_advisory", "Submit a vulnerability not yet in public databases, as an OSV record with evidence (needs --allow-agent-writes). Stored as source agent, unverified; it merges with the public record once one shares an alias.", s.submitAdvisory)
 	addTool(s, "submit_analysis", "Record your assessment of a library with evidence (needs --allow-agent-writes).", s.submitAnalysis)
 	addTool(s, "submit_assessment", "Record your triage of a finding: decision, urgency score and rationale with evidence (needs --allow-agent-writes). Shown beside the finding as unverified; it never changes its priority or status.", s.submitAssessment)
-	addTool(s, "submit_repo_review", "Record your security review of a repo at its last scanned head: verdict, risk score and a summary for the team (needs --allow-agent-writes). Heimdall stores the findings and dependencies you saw, so the next review only covers the change. Shown on the repo page as unverified.", s.submitRepoReview)
+	s.addIssueTools() // publish_repo_review
+	addTool(s, "submit_repo_review", "Record your security review of a repo at its last scanned head: verdict, risk score, a summary for the team, the code you read (code_scope) and the security issues you found in it (code_issues) (needs --allow-agent-writes). Heimdall stores the findings and dependencies you saw, so the next review only covers the change. Shown on the repo page as unverified.", s.submitRepoReview)
 	addTool(s, "notify_user", "Send one concise message to the team through the configured notifiers (needs --allow-notify). Identical messages are sent once; there is a daily limit.", s.notifyUser)
 }
 
@@ -707,12 +721,12 @@ func (s *Server) getRepoReviewContext(ctx context.Context, _ service.Actor, in r
 		return nil, err
 	}
 	out := reviewContextOut{Repo: c.Repo.FullName(), Branch: c.Repo.LastRef, HeadSHA: c.Repo.LastHeadSHA, Mode: string(c.Mode),
-		OpenTotal: c.OpenTotal, DirectDeps: c.DirectDeps}
+		CloneURL: c.CloneURL, HTMLURL: c.Repo.HTMLURL, OpenTotal: c.OpenTotal, DirectDeps: c.DirectDeps}
 	switch c.Mode {
 	case service.ReviewFull:
-		out.Instructions = "First review: assess the open findings (get_findings / get_finding for more) and the dependencies (get_inventory), then submit_repo_review."
+		out.Instructions = "First review. 1) Check out clone_url at head_sha (git or gh, read-only, outside any other repo) and review the code's security logic: authentication and authorization, input validation and injection, secrets and crypto, money and state changes, logging of sensitive data. 2) Assess the open findings (get_findings / get_finding for more) and the dependencies (get_inventory). 3) submit_repo_review with code_scope full and the code_issues you found."
 	case service.ReviewDelta:
-		out.Instructions = "Build on latest_review: look only at delta, then submit_repo_review with an updated summary that keeps what still holds."
+		out.Instructions = "Build on latest_review and its code_issues: look only at delta. If delta.code_changed, fetch clone_url and review only `git diff since_sha..head_sha` (and the code it touches); list each issue of latest_review again as open or resolved, plus new ones. Then submit_repo_review with code_scope diff (or none if the code did not change) and an updated summary that keeps what still holds."
 	case service.ReviewFresh:
 		out.Instructions = "Nothing changed since latest_review: no review needed."
 	}
@@ -743,7 +757,7 @@ func (s *Server) getRepoReviewContext(ctx context.Context, _ service.Actor, in r
 		return out
 	}
 	if c.Delta != nil {
-		out.Delta = &deltaOut{SinceSHA: c.Delta.SinceSHA, HeadSHA: c.Delta.HeadSHA, NewFindings: withAssessments(c.Delta.NewFindings),
+		out.Delta = &deltaOut{CodeChanged: c.Delta.CodeChanged, SinceSHA: c.Delta.SinceSHA, HeadSHA: c.Delta.HeadSHA, NewFindings: withAssessments(c.Delta.NewFindings),
 			ResolvedFindings: c.Delta.ResolvedFindings, AddedDeps: c.Delta.AddedDeps, RemovedDeps: c.Delta.RemovedDeps, CompareURL: c.Delta.CompareURL}
 	} else {
 		out.OpenFindings = withAssessments(c.OpenFindings)
@@ -755,9 +769,14 @@ func (s *Server) submitRepoReview(ctx context.Context, actor service.Actor, in r
 	if s.svcs.Intel == nil {
 		return nil, errNoIntel
 	}
+	issues := make([]model.CodeIssue, 0, len(in.CodeIssues))
+	for _, c := range in.CodeIssues {
+		issues = append(issues, model.CodeIssue{Title: c.Title, Severity: model.Severity(c.Severity), File: c.File, Line: c.Line,
+			CWE: c.CWE, Detail: c.Detail, Fix: c.Fix, Status: model.CodeIssueStatus(c.Status)})
+	}
 	r, err := s.svcs.Intel.SubmitRepoReview(ctx, actor, service.RepoReviewInput{
 		Repo: in.Repo, HeadSHA: in.HeadSHA, Verdict: model.RepoVerdict(in.Verdict), Score: in.Score, Summary: in.Summary,
-		Evidence: in.Evidence, Confidence: model.Confidence(in.Confidence),
+		Evidence: in.Evidence, Confidence: model.Confidence(in.Confidence), CodeScope: model.CodeScope(in.CodeScope), CodeIssues: issues,
 	})
 	if err != nil {
 		return nil, err

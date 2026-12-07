@@ -247,7 +247,18 @@ func (h *handler) getRepoReview(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toRepoReviewStatus(c))
+	out := toRepoReviewStatus(c)
+	out.IssuesEnabled = h.s.Intel.IssuesEnabled()
+	issue, err := h.s.Intel.RepoIssue(r.Context(), c.Repo.FullName())
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	if issue != nil {
+		out.Issue = &repoIssueDTO{Number: issue.Number, URL: issue.URL, LastReviewID: issue.LastReviewID,
+			PublishedLatest: c.Latest != nil && issue.LastReviewID == c.Latest.ID}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (h *handler) getRepo(w http.ResponseWriter, r *http.Request) {

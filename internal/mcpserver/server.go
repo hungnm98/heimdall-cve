@@ -151,13 +151,14 @@ func sanitize(s string, max int) string {
 
 // flagFor names the switch enabling a gated tool.
 var flagFor = map[string]string{
-	"scan_target":        "--allow-scan (config mcp.allow_scan: true)",
-	"scan_repo":          "--allow-scan (config mcp.allow_scan: true)",
-	"submit_advisory":    "--allow-agent-writes (config mcp.allow_agent_writes: true)",
-	"submit_analysis":    "--allow-agent-writes (config mcp.allow_agent_writes: true)",
-	"submit_assessment":  "--allow-agent-writes (config mcp.allow_agent_writes: true)",
-	"submit_repo_review": "--allow-agent-writes (config mcp.allow_agent_writes: true)",
-	"notify_user":        "--allow-notify (config mcp.allow_notify: true)",
+	"scan_target":         "--allow-scan (config mcp.allow_scan: true)",
+	"scan_repo":           "--allow-scan (config mcp.allow_scan: true)",
+	"submit_advisory":     "--allow-agent-writes (config mcp.allow_agent_writes: true)",
+	"submit_analysis":     "--allow-agent-writes (config mcp.allow_agent_writes: true)",
+	"submit_assessment":   "--allow-agent-writes (config mcp.allow_agent_writes: true)",
+	"submit_repo_review":  "--allow-agent-writes (config mcp.allow_agent_writes: true)",
+	"notify_user":         "--allow-notify (config mcp.allow_notify: true)",
+	"publish_repo_review": "config mcp.allow_issues: true (and issues.auth)",
 }
 
 var errDisabled = errors.New("disabled")

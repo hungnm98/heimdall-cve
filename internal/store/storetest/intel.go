@@ -36,6 +36,7 @@ func RunIntel(t *testing.T, newStore func(t *testing.T) store.Store) {
 	t.Run("Analyses", func(t *testing.T) { testAnalyses(t, open(t)) })
 	t.Run("Assessments", func(t *testing.T) { testAssessments(t, open(t)) })
 	t.Run("RepoReviews", func(t *testing.T) { testRepoReviews(t, open(t)) })
+	t.Run("RepoIssues", func(t *testing.T) { testRepoIssues(t, open(t)) })
 	t.Run("Concurrent", func(t *testing.T) { testIntelConcurrent(t, open(t)) })
 }
 
@@ -679,7 +680,9 @@ func testRepoReviews(t *testing.T, in store.Intel) {
 	rv := func(repo, sha string, verdict model.RepoVerdict, h int) *model.RepoReview {
 		return &model.RepoReview{Repo: repo, Branch: "main", HeadSHA: sha, Verdict: verdict, Score: 40, Summary: "summary of " + sha,
 			Evidence: []string{"https://example.com/" + sha}, Confidence: model.ConfidenceMedium,
-			Findings: []string{"f1", "f2"}, Deps: []string{"go/a@v1"}, ReviewedBy: "agent", ReviewedAt: at.Add(time.Duration(h) * time.Hour)}
+			Findings: []string{"f1", "f2"}, Deps: []string{"go/a@v1"}, ReviewedBy: "agent", ReviewedAt: at.Add(time.Duration(h) * time.Hour),
+			CodeScope: model.CodeScopeFull, CodeIssues: []model.CodeIssue{{Title: "SQL built from request input", Severity: model.SeverityHigh,
+				File: "internal/db/query.go", Line: 42, CWE: "CWE-89", Detail: "`q` is concatenated", Fix: "use $1", Status: model.CodeIssueNew}}}
 	}
 	if l, err := in.LatestRepoReviews(ctx, nil); err != nil || len(l) != 0 {
 		t.Fatalf("empty LatestRepoReviews = %v, %v", l, err)
@@ -689,7 +692,7 @@ func testRepoReviews(t *testing.T, in store.Intel) {
 		t.Fatalf("SaveRepoReview: id %d, %v", a1.ID, err)
 	}
 	a2 := rv("acme/api", "sha2", model.RepoVerdictOK, 1)
-	a2.BaseSHA, a2.Findings, a2.Evidence = "sha1", nil, nil
+	a2.BaseSHA, a2.Findings, a2.Evidence, a2.CodeScope, a2.CodeIssues = "sha1", nil, nil, "", nil
 	w1 := rv("acme/web", "w1", model.RepoVerdictActionRequired, 2)
 	for _, r := range []*model.RepoReview{a2, w1} {
 		if err := in.SaveRepoReview(ctx, r); err != nil {
@@ -705,7 +708,8 @@ func testRepoReviews(t *testing.T, in store.Intel) {
 	if !reflect.DeepEqual(got, *a1) {
 		t.Fatalf("round trip:\n got %+v\nwant %+v", got, *a1)
 	}
-	if h[0].BaseSHA != "sha1" || len(h[0].Findings) != 0 || len(h[0].Evidence) != 0 {
+	if h[0].BaseSHA != "sha1" || len(h[0].Findings) != 0 || len(h[0].Evidence) != 0 || h[0].CodeScope != model.CodeScopeNone ||
+		len(h[0].CodeIssues) != 0 {
 		t.Fatalf("empty slices / base: %+v", h[0])
 	}
 	if l, _ := in.RepoReviews(ctx, "acme/api", 1); len(l) != 1 || l[0].HeadSHA != "sha2" {

@@ -540,6 +540,7 @@ func TestOpenAPIContract(t *testing.T) {
 
 	// notification channels (internal/api/channels_test.go)
 	exerciseChannels(t, f)
+	exerciseRepoIssues(t, f) // internal/api/repoissues_test.go
 
 	// session, without and with the built-in login
 	if s := f2.c.expect(200, "GET", "/api/v1/session", nil); s["auth_enabled"] != false || s["username"] != nil {

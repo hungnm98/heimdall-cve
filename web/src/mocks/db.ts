@@ -90,6 +90,8 @@ class Db {
   /** Mock login (enabled, logged in as ACTOR at start). */
   session: Session = { auth_enabled: true, username: ACTOR };
   tokens: MCPToken[] = [];
+  /** GitHub issue of a repo's AI reviews, once posted from the UI (by full name). */
+  reviewIssues = new Map<string, { number: number; url: string; last_review_id: number }>();
   private listeners = new Map<number, Set<Listener>>();
   private timers: ReturnType<typeof setTimeout>[] = [];
   private seq = { target: 10, profile: 10, job: 100, event: 1000, run: 200, audit: 1000 };
@@ -115,6 +117,7 @@ class Db {
     this.audit = makeAudit();
     this.session = { auth_enabled: true, username: ACTOR };
     this.tokens = makeTokens();
+    this.reviewIssues = new Map();
     this.seq = { target: 10, profile: 10, job: 100, event: 1000, run: 200, audit: 1000 };
     // Keep the latest run consistent with the current findings.
     // Trend converges on today's open findings: older runs had a few more.
@@ -228,7 +231,8 @@ class Db {
   /**
    * AI agent reviews: the first repo with findings has a current review with
    * one earlier review; the second one an outdated review (a finding is new
-   * since). Others are not reviewed.
+   * since and the head moved). Others are not reviewed. GitHub issues are
+   * enabled; the first repo already has an issue with the earlier review.
    */
   getRepoReview(owner: string, name: string): RepoReviewStatus {
     const r = this.repos.find((x) => x.owner === owner && x.name === name);
@@ -241,7 +245,7 @@ class Db {
     const mk = (id: number, sha: string, daysAgo: number, over: Partial<RepoReview>): RepoReview => ({
       id, branch: r.ref, head_sha: sha, verdict: "watch", score: 50, confidence: "medium", evidence: [],
       reviewed_by: "mcp:claude-code", reviewed_at: new Date(Date.now() - daysAgo * day).toISOString(),
-      summary: "", ...over,
+      summary: "", code_scope: "none", code_issues: [], ...over,
     });
     if (idx === 0) {
       const older = mk(1, hashId(`${r.full_name}|old`).padEnd(40, "0"), 9, {
@@ -251,25 +255,62 @@ class Db {
       const latest = mk(2, head, 1, {
         base_sha: older.head_sha, verdict: "action-required", score: 88, confidence: "high",
         evidence: ["https://www.cisa.gov/known-exploited-vulnerabilities-catalog"],
-        summary: `Since the previous review a finding moved into CISA KEV.\n\n1. Upgrade ${open[0]?.package?.name ?? "the top package"} first: exploited in the wild, patch available.\n2. The remaining findings can follow in the normal upgrade cycle.`,
+        summary: `Since the previous review a finding moved into CISA KEV.\n\n1. Upgrade **${open[0]?.package?.name ?? "the top package"}** first: exploited in the wild, patch available.\n2. The remaining findings can follow in the normal upgrade cycle.`,
+        code_scope: "full",
+        code_issues: [
+          {
+            title: "SQL query built with string concatenation", severity: "HIGH", file: "internal/store/users.go", line: 142, cwe: "CWE-89",
+            detail: "`FindUsers` appends the `q` query parameter to the `WHERE` clause:\n\n```go\nsql := \"SELECT * FROM users WHERE name LIKE '%\" + q + \"%'\"\n```\n\nAny caller of `GET /api/users?q=` can inject SQL.",
+            fix: "Use a placeholder: `db.Query(\"... WHERE name LIKE $1\", \"%\"+q+\"%\")`.", status: "new",
+          },
+          {
+            title: "Admin endpoint without authorization check", severity: "MEDIUM", file: "internal/api/admin.go", line: 57, cwe: "CWE-862",
+            detail: "`DELETE /admin/users/{id}` only requires a session; it never checks the **admin** role.",
+            fix: "Wrap the admin routes in the `requireRole(\"admin\")` middleware.", status: "open",
+          },
+          {
+            title: "Hard-coded webhook secret", severity: "LOW", file: "config/webhooks.yml", line: 0, cwe: "CWE-798",
+            detail: "The secret was committed in plain text.", fix: "Read it from the environment.", status: "resolved",
+          },
+        ],
       });
-      return { status: "current", head_sha: head, latest, history: [older] };
+      const posted = this.reviewIssues.get(r.full_name) ?? { number: 42, url: `https://github.com/${r.full_name}/issues/42`, last_review_id: older.id };
+      return {
+        status: "current", head_sha: head, latest, history: [older], issues_enabled: true,
+        issue: { ...posted, published_latest: posted.last_review_id === latest.id },
+      };
     }
     if (idx === 1) {
       const since = hashId(`${r.full_name}|prev`).padEnd(40, "0");
       const latest = mk(3, since, 4, {
         verdict: "ok", score: 20, confidence: "medium",
         summary: "No exploitable findings: the open ones are dev-only or not reachable from production code.",
+        code_scope: "diff", base_sha: hashId(`${r.full_name}|base`).padEnd(40, "0"),
       });
+      const posted = this.reviewIssues.get(r.full_name);
       return {
-        status: "outdated", head_sha: head, latest, history: [],
+        status: "outdated", head_sha: head, latest, history: [], issues_enabled: true,
+        issue: posted ? { ...posted, published_latest: posted.last_review_id === latest.id } : undefined,
         delta: {
-          since_sha: since, head_sha: head, new_findings: open.slice(0, 1).map((f) => f.id), resolved_findings: [],
+          code_changed: true, since_sha: since, head_sha: head, new_findings: open.slice(0, 1).map((f) => f.id), resolved_findings: [],
           added_deps: [], removed_deps: [], compare_url: `https://github.com/${r.full_name}/compare/${since.slice(0, 12)}...${head.slice(0, 12)}`,
         },
       };
     }
-    return { status: "none", head_sha: head, history: [] };
+    return { status: "none", head_sha: head, history: [], issues_enabled: true };
+  }
+
+  /** POST /review/issue: posts the latest review to the repo's issue (opens it the first time). */
+  publishRepoReview(owner: string, name: string) {
+    const st = this.getRepoReview(owner, name);
+    if (!st.latest) throw notFound(`Review of ${owner}/${name}`);
+    if (st.issue?.published_latest) throw new MockProblem(409, "Conflict", "The latest review is already on the issue");
+    const full = `${owner}/${name}`;
+    const created = !st.issue;
+    const number = st.issue?.number ?? 100 + this.reviewIssues.size;
+    const url = st.issue?.url ?? `https://github.com/${full}/issues/${number}`;
+    this.reviewIssues.set(full, { number, url, last_review_id: st.latest.id });
+    return { number, url, created };
   }
 
   profile(p: AuthProfile): AuthProfile {

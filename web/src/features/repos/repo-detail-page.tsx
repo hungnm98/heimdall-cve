@@ -374,7 +374,7 @@ export function RepoDetailPage() {
         </div>
       </div>
       {/* Reviews are of the primary branch only. */}
-      {branch ? null : <AgentReviewPanel owner={owner} name={name} />}
+      {branch ? null : <AgentReviewPanel owner={owner} name={name} htmlUrl={repo.html_url} />}
       <Tabs defaultValue="plan">
         <TabsList>
           <TabsTrigger value="plan">Upgrade plan ({upgrade_plan.length})</TabsTrigger>

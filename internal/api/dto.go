@@ -679,26 +679,37 @@ func toAudit(e model.AuditEntry) auditEntryDTO {
 // ---- repo reviews ----
 
 type repoReviewDTO struct {
-	ID         int64    `json:"id"`
-	Branch     string   `json:"branch,omitempty"`
-	HeadSHA    string   `json:"head_sha"`
-	BaseSHA    string   `json:"base_sha,omitempty"`
-	Verdict    string   `json:"verdict"`
-	Score      float64  `json:"score"`
-	Summary    string   `json:"summary"`
-	Evidence   []string `json:"evidence"`
-	Confidence string   `json:"confidence"`
-	ReviewedBy string   `json:"reviewed_by"`
-	ReviewedAt string   `json:"reviewed_at"`
+	ID         int64             `json:"id"`
+	Branch     string            `json:"branch,omitempty"`
+	HeadSHA    string            `json:"head_sha"`
+	BaseSHA    string            `json:"base_sha,omitempty"`
+	Verdict    string            `json:"verdict"`
+	Score      float64           `json:"score"`
+	Summary    string            `json:"summary"`
+	Evidence   []string          `json:"evidence"`
+	Confidence string            `json:"confidence"`
+	ReviewedBy string            `json:"reviewed_by"`
+	ReviewedAt string            `json:"reviewed_at"`
+	CodeScope  string            `json:"code_scope"`
+	CodeIssues []model.CodeIssue `json:"code_issues"`
 }
 
 func toRepoReviewDTO(r model.RepoReview) repoReviewDTO {
+	scope := r.CodeScope
+	if scope == "" {
+		scope = model.CodeScopeNone
+	}
+	issues := r.CodeIssues
+	if issues == nil {
+		issues = []model.CodeIssue{}
+	}
 	return repoReviewDTO{ID: r.ID, Branch: r.Branch, HeadSHA: r.HeadSHA, BaseSHA: r.BaseSHA, Verdict: string(r.Verdict), Score: r.Score,
 		Summary: r.Summary, Evidence: nonNil(r.Evidence), Confidence: string(r.Confidence), ReviewedBy: r.ReviewedBy,
-		ReviewedAt: ts(r.ReviewedAt)}
+		ReviewedAt: ts(r.ReviewedAt), CodeScope: string(scope), CodeIssues: issues}
 }
 
 type repoDeltaDTO struct {
+	CodeChanged      bool     `json:"code_changed"`
 	SinceSHA         string   `json:"since_sha"`
 	HeadSHA          string   `json:"head_sha"`
 	NewFindings      []string `json:"new_findings"` // ids
@@ -711,11 +722,20 @@ type repoDeltaDTO struct {
 type repoReviewStatusDTO struct {
 	// Status: none (never reviewed), current (nothing changed since the
 	// latest review) or outdated (findings or direct dependencies changed).
-	Status  string          `json:"status"`
-	HeadSHA string          `json:"head_sha"`
-	Latest  *repoReviewDTO  `json:"latest,omitempty"`
-	History []repoReviewDTO `json:"history"`
-	Delta   *repoDeltaDTO   `json:"delta,omitempty"`
+	Status        string          `json:"status"`
+	HeadSHA       string          `json:"head_sha"`
+	IssuesEnabled bool            `json:"issues_enabled"`
+	Issue         *repoIssueDTO   `json:"issue,omitempty"`
+	Latest        *repoReviewDTO  `json:"latest,omitempty"`
+	History       []repoReviewDTO `json:"history"`
+	Delta         *repoDeltaDTO   `json:"delta,omitempty"`
+}
+
+type repoIssueDTO struct {
+	Number          int    `json:"number"`
+	URL             string `json:"url"`
+	LastReviewID    int64  `json:"last_review_id"`
+	PublishedLatest bool   `json:"published_latest"`
 }
 
 func toRepoReviewStatus(c *service.RepoReviewContext) repoReviewStatusDTO {
@@ -738,7 +758,7 @@ func toRepoReviewStatus(c *service.RepoReviewContext) repoReviewStatusDTO {
 		for _, f := range d.NewFindings {
 			ids = append(ids, f.ID)
 		}
-		out.Delta = &repoDeltaDTO{SinceSHA: d.SinceSHA, HeadSHA: d.HeadSHA, NewFindings: ids, ResolvedFindings: nonNil(d.ResolvedFindings),
+		out.Delta = &repoDeltaDTO{CodeChanged: d.CodeChanged, SinceSHA: d.SinceSHA, HeadSHA: d.HeadSHA, NewFindings: ids, ResolvedFindings: nonNil(d.ResolvedFindings),
 			AddedDeps: nonNil(d.AddedDeps), RemovedDeps: nonNil(d.RemovedDeps), CompareURL: d.CompareURL}
 	}
 	return out

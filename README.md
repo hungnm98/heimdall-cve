@@ -126,11 +126,22 @@ claude mcp add --transport http heimdall https://mcp.example.internal/mcp \
   `get_finding` / `get_findings` show the latest one as `agent_assessment`; it never changes
   a finding's priority or status.
 - Repo reviews: `repo_review_queue` lists repos to review, most at risk first — never
-  reviewed, or reviewed but with new/resolved findings or changed direct dependencies since
-  (a head that moved without such a change is skipped). `get_repo_review_context` returns
-  the previous reviews and only the delta since the latest (plus a GitHub compare URL);
-  `submit_repo_review` records a verdict (`ok`, `watch`, `action-required`), a 0–100 risk
-  score and a summary for the last scanned head, shown on the repo page as unverified.
+  reviewed, or reviewed but with new/resolved findings, changed direct dependencies or new
+  code (the head moved) since. `get_repo_review_context` returns the SSH `clone_url`, the
+  previous reviews and only the delta since the latest (`code_changed`, `since_sha..head_sha`);
+  the agent checks the code out with its own read-only access (git over SSH or `gh`), reads
+  all of it the first time and only the diff afterwards. `submit_repo_review` records a
+  verdict (`ok`, `watch`, `action-required`), a 0–100 risk score, a summary, the code read
+  (`code_scope`: `full`, `diff`, `none`) and the security issues found in it (`code_issues`:
+  file:line, CWE, severity, fix, and `new`/`open`/`resolved` against the previous review),
+  shown on the repo page as unverified. Agents never write to GitHub themselves.
+- Publishing reviews to GitHub: with `issues.auth` set to a token auth profile (config or
+  web UI; a fine-grained token with **Issues: read and write** on the repos), the repo page
+  and the gated MCP tool `publish_repo_review` (`mcp.allow_issues`, config only) post the
+  latest review to one GitHub issue per repo, labelled `issues.labels` (default
+  `heimdall-security`): the first publish opens it, later reviews are added as comments, and
+  a closed issue is replaced by a new one. Each review is posted once; the body is marked as
+  an unverified AI review and links back to Heimdall when `server.public_url` is set.
 - Every tool call is written to the audit log as `mcp:<client name>`. No tool returns secrets.
 - Resources: `heimdall://runs/latest`, `heimdall://config` (redacted). Prompts: the routines
   in [prompts/](prompts) (`daily-scan`, `analyze-library`, `refresh-intel`,

@@ -236,6 +236,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{name}/review/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post the latest review to the repo's GitHub issue (opened on first use, then a comment per review) */
+        post: operations["publishRepoReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{name}/scan-branch": {
         parameters: {
             query?: never;
@@ -1078,6 +1098,51 @@ export interface components {
             reviewed_by: string;
             /** Format: date-time */
             reviewed_at: string;
+            code_scope: components["schemas"]["CodeScope"];
+            /** @description Security issues the agent found in the code */
+            code_issues: components["schemas"]["CodeIssue"][];
+        };
+        /**
+         * @description Code the agent read: none (findings and dependencies only), full (the whole repo at head_sha), diff (only the change since base_sha)
+         * @enum {string}
+         */
+        CodeScope: "none" | "full" | "diff";
+        CodeIssue: {
+            title: string;
+            severity: components["schemas"]["Severity"];
+            /** @description Path in the repo */
+            file: string;
+            /** @description 0 = whole file */
+            line: number;
+            /** @description e.g. CWE-89; may be empty */
+            cwe: string;
+            /** @description Markdown */
+            detail: string;
+            /** @description Markdown */
+            fix: string;
+            /**
+             * @description new: found in this review; open: reported before, still there; resolved: reported before, gone
+             * @enum {string}
+             */
+            status: "new" | "open" | "resolved";
+        };
+        RepoIssue: {
+            number: number;
+            url: string;
+            /**
+             * Format: int64
+             * @description Review last posted to the issue
+             */
+            last_review_id: number;
+            /** @description The latest review is already on the issue */
+            published_latest: boolean;
+        };
+        RepoIssuePublished: {
+            number: number;
+            /** @description The issue */
+            url: string;
+            /** @description true = the issue was opened now; false = a comment was added */
+            created: boolean;
         };
         RepoReviewBrief: {
             verdict: components["schemas"]["RepoVerdict"];
@@ -1090,17 +1155,22 @@ export interface components {
         };
         RepoReviewStatus: {
             /**
-             * @description none: never reviewed; current: no finding or direct dependency changed since the latest review; outdated: some did
+             * @description none: never reviewed; current: nothing changed since the latest review; outdated: findings, direct dependencies or the code (head moved) changed
              * @enum {string}
              */
             status: "none" | "current" | "outdated";
             /** @description The repo's last scanned head */
             head_sha: string;
+            /** @description GitHub issues are configured (issues.auth): the review can be published */
+            issues_enabled: boolean;
+            issue?: components["schemas"]["RepoIssue"];
             latest?: components["schemas"]["RepoReview"];
             /** @description Earlier reviews */
             history: components["schemas"]["RepoReview"][];
             /** @description What changed since the latest review */
             delta?: {
+                /** @description The head moved since the review (code to review in the diff) */
+                code_changed: boolean;
                 since_sha: string;
                 head_sha: string;
                 /** @description Finding ids */
@@ -1778,6 +1848,33 @@ export interface operations {
                 };
             };
             404: components["responses"]["Problem"];
+        };
+    };
+    publishRepoReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoIssuePublished"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            502: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     setRepoScanBranch: {

@@ -90,6 +90,7 @@ func NewHandler(s *service.Services, opts Options) http.Handler {
 	route("GET /repos/{owner}/{name}", h.getRepo)
 	route("GET /repos/{owner}/{name}/branches", h.searchRepoBranches)
 	route("GET /repos/{owner}/{name}/review", h.getRepoReview)
+	route("POST /repos/{owner}/{name}/review/issue", h.publishRepoReview)
 	route("PUT /repos/{owner}/{name}/scan-branch", h.setRepoScanBranch)
 	route("GET /findings", h.listFindings)
 	route("GET /finding-groups", h.listFindingGroups)

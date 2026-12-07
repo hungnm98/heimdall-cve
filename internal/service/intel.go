@@ -129,6 +129,24 @@ type Intel interface {
 	SubmitRepoReview(ctx context.Context, actor Actor, in RepoReviewInput) (*model.RepoReview, error)
 	// LatestRepoReviews returns the newest review per repo, for repos that have one.
 	LatestRepoReviews(ctx context.Context, repos []string) (map[string]model.RepoReview, error)
+	// IssuesEnabled reports whether reviews can be published to GitHub
+	// issues (config issues.auth).
+	IssuesEnabled() bool
+	// RepoIssue returns the GitHub issue kept for repo, nil if none.
+	RepoIssue(ctx context.Context, repo string) (*model.RepoIssue, error)
+	// PublishRepoReview posts the latest review of repo to its GitHub issue:
+	// opens it the first time (or when it was closed), else adds a comment.
+	// ErrUnavailable when issues are not configured, ErrNotFound without a
+	// review, ErrConflict when the latest review is already posted,
+	// UpstreamError when GitHub refuses.
+	PublishRepoReview(ctx context.Context, actor Actor, repo string) (*PublishedIssue, error)
+}
+
+// PublishedIssue is the result of PublishRepoReview.
+type PublishedIssue struct {
+	Issue   model.RepoIssue
+	URL     string // the issue, or the comment just added
+	Created bool   // the issue was opened now
 }
 
 // RepoReviewInput is an agent's security review of a repo at its last
@@ -141,6 +159,11 @@ type RepoReviewInput struct {
 	Summary    string  // 20 to 4000 characters
 	Evidence   []string
 	Confidence model.Confidence
+	// CodeScope is the code read: none, full (first review / whole repo)
+	// or diff (only the change since the latest review). CodeIssues are
+	// the issues found, with Status relative to the latest review.
+	CodeScope  model.CodeScope
+	CodeIssues []model.CodeIssue
 }
 
 // RepoReviewMode says how much of a repo an agent has to look at.
@@ -154,6 +177,7 @@ const (
 
 // RepoDelta is what changed in a repo since a review.
 type RepoDelta struct {
+	CodeChanged      bool            // the head moved: the code diff SinceSHA..HeadSHA is to review
 	SinceSHA         string          // the reviewed head
 	HeadSHA          string          // the current head
 	NewFindings      []model.Finding // open now and not when reviewed, worst first
@@ -163,18 +187,20 @@ type RepoDelta struct {
 	CompareURL       string // code diff of SinceSHA..HeadSHA on the forge, when known
 }
 
-// Empty reports a delta with no finding or dependency change.
+// Empty reports a delta with no finding, dependency or code change.
 func (d RepoDelta) Empty() bool {
-	return len(d.NewFindings) == 0 && len(d.ResolvedFindings) == 0 && len(d.AddedDeps) == 0 && len(d.RemovedDeps) == 0
+	return !d.CodeChanged && len(d.NewFindings) == 0 && len(d.ResolvedFindings) == 0 && len(d.AddedDeps) == 0 && len(d.RemovedDeps) == 0
 }
 
 // RepoReviewContext is a repo as an agent should review it.
 type RepoReviewContext struct {
-	Repo    model.RepoRecord
-	Mode    RepoReviewMode
-	Latest  *model.RepoReview  // nil when never reviewed
-	History []model.RepoReview // reviews before Latest, newest first
-	Delta   *RepoDelta         // since Latest; nil when never reviewed
+	Repo model.RepoRecord
+	// CloneURL is where to fetch the code (SSH); check out Repo.LastHeadSHA.
+	CloneURL string
+	Mode     RepoReviewMode
+	Latest   *model.RepoReview  // nil when never reviewed
+	History  []model.RepoReview // reviews before Latest, newest first
+	Delta    *RepoDelta         // since Latest; nil when never reviewed
 	// Full review only: the open primary-branch findings (worst first,
 	// capped) and the number of direct dependencies.
 	OpenFindings []model.Finding

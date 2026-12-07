@@ -410,3 +410,15 @@ export function useTestChannel() {
     mutationFn: (id: number) => unwrap(api.POST("/notification-channels/{id}/test", { params: { path: { id } } })),
   });
 }
+
+// ---- AI review → GitHub issue ----
+
+/** Posts the latest AI review to the repo's GitHub issue (opens it the first time). */
+export function usePublishRepoReview() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ owner, name }: { owner: string; name: string }) =>
+      unwrap(api.POST("/repos/{owner}/{name}/review/issue", { params: { path: { owner, name } } })),
+    onSuccess: (_, { owner, name }) => void qc.invalidateQueries({ queryKey: keys.repoReview(owner, name) }),
+  });
+}

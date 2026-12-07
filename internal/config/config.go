@@ -40,6 +40,7 @@ type Config struct {
 	Jobs           Plugin            `mapstructure:"jobs"` // queue backend: inline | asynq
 	Secrets        SecretsConfig     `mapstructure:"secrets"`
 	MCP            MCPConfig         `mapstructure:"mcp"`
+	Issues         IssuesConfig      `mapstructure:"issues"`
 }
 
 // MCPConfig controls what AI agents may do through `heimdall mcp`.
@@ -49,7 +50,16 @@ type MCPConfig struct {
 	AllowNotify      bool   `mapstructure:"allow_notify"`       // notify_user
 	AllowScan        bool   `mapstructure:"allow_scan"`         // scan_target / scan_repo (queue jobs)
 	NotifyDailyLimit int    `mapstructure:"notify_daily_limit"`
-	Listen           string `mapstructure:"listen"` // streamable HTTP transport address
+	AllowIssues      bool   `mapstructure:"allow_issues"` // publish_repo_review (GitHub issues)
+	Listen           string `mapstructure:"listen"`       // streamable HTTP transport address
+}
+
+// IssuesConfig enables publishing agent reviews to GitHub issues.
+type IssuesConfig struct {
+	// Auth names a token auth profile (config or web app) allowed to write
+	// issues on the repos (fine-grained token: Issues read and write).
+	Auth   string   `mapstructure:"auth"`
+	Labels []string `mapstructure:"labels"` // default ["heimdall-security"]; needs push access to apply
 }
 
 // Workspace is where repo content is cached between scans: git mirrors (SSH
