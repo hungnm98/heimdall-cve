@@ -203,19 +203,22 @@ func (s *Store) DeleteSecret(ctx context.Context, id int64) error {
 
 // ---- targets ----
 
-const targetCols = "id, kind, provider, base_url, owner, name, branch, auth, list_auth, repos, filter, schedule, enabled, origin, next_run_at, created_at, updated_at, branches, max_branches, poll, next_poll_at"
+const targetCols = "id, kind, provider, base_url, owner, name, branch, auth, list_auth, repos, filter, schedule, enabled, origin, next_run_at, created_at, updated_at, branches, max_branches, poll, next_poll_at, branch_overrides"
 
 func scanTarget(row pgx.Row) (*model.TargetSpec, error) {
 	var t model.TargetSpec
 	var kind, origin string
-	var filter []byte
+	var filter, overrides []byte
 	if err := row.Scan(&t.ID, &kind, &t.Provider, &t.BaseURL, &t.Owner, &t.Name, &t.Branch, &t.Auth, &t.ListAuth,
 		&t.Repos, &filter, &t.Schedule, &t.Enabled, &origin, &t.NextRunAt, &t.CreatedAt, &t.UpdatedAt,
-		&t.Branches, &t.MaxBranches, &t.Poll, &t.NextPollAt); err != nil {
+		&t.Branches, &t.MaxBranches, &t.Poll, &t.NextPollAt, &overrides); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(filter, &t.Filter); err != nil {
 		return nil, fmt.Errorf("decode target %d filter: %w", t.ID, err)
+	}
+	if err := json.Unmarshal(overrides, &t.BranchOverrides); err != nil {
+		return nil, fmt.Errorf("decode target %d branch_overrides: %w", t.ID, err)
 	}
 	t.Kind, t.Origin = model.TargetKind(kind), model.Origin(origin)
 	return &t, nil
@@ -256,18 +259,25 @@ func (s *Store) SaveTarget(ctx context.Context, t *model.TargetSpec) error {
 	if err != nil {
 		return fmt.Errorf("encode target filter: %w", err)
 	}
+	overrides := []byte("[]")
+	if len(t.BranchOverrides) > 0 {
+		overrides, err = json.Marshal(t.BranchOverrides)
+	}
+	if err != nil {
+		return fmt.Errorf("encode target branch_overrides: %w", err)
+	}
 	args := []any{string(t.Kind), t.Provider, t.BaseURL, t.Owner, t.Name, t.Branch, t.Auth, t.ListAuth, nonNil(t.Repos),
-		filter, t.Schedule, t.Enabled, string(t.Origin), t.NextRunAt, nonNil(t.Branches), t.MaxBranches, t.Poll, t.NextPollAt}
+		filter, t.Schedule, t.Enabled, string(t.Origin), t.NextRunAt, nonNil(t.Branches), t.MaxBranches, t.Poll, t.NextPollAt, overrides}
 	if t.ID == 0 {
 		err = s.pool.QueryRow(ctx, `INSERT INTO targets (kind, provider, base_url, owner, name, branch, auth, list_auth,
-			repos, filter, schedule, enabled, origin, next_run_at, branches, max_branches, poll, next_poll_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id, created_at, updated_at`,
+			repos, filter, schedule, enabled, origin, next_run_at, branches, max_branches, poll, next_poll_at, branch_overrides)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id, created_at, updated_at`,
 			args...).Scan(&t.ID, &t.CreatedAt, &t.UpdatedAt)
 	} else {
 		err = s.pool.QueryRow(ctx, `UPDATE targets SET kind = $1, provider = $2, base_url = $3, owner = $4, name = $5,
 			branch = $6, auth = $7, list_auth = $8, repos = $9, filter = $10, schedule = $11, enabled = $12, origin = $13,
 			next_run_at = $14, branches = $15, max_branches = $16, poll = $17, next_poll_at = $18,
-			updated_at = now() WHERE id = $19 RETURNING created_at, updated_at`,
+			branch_overrides = $19, updated_at = now() WHERE id = $20 RETURNING created_at, updated_at`,
 			append(args, t.ID)...).Scan(&t.CreatedAt, &t.UpdatedAt)
 	}
 	switch {
@@ -349,7 +359,7 @@ func (s *Store) UpsertRepos(ctx context.Context, targetID int64, repos []model.R
 	return err
 }
 
-const repoCols = "data, target_id, last_listed_at, last_head_sha, last_scanned_at"
+const repoCols = "data, target_id, last_listed_at, last_head_sha, last_scanned_at, last_ref, scan_branch"
 
 func scanRepo(row pgx.Row) (*model.RepoRecord, error) {
 	var r model.RepoRecord
@@ -437,8 +447,20 @@ func (s *Store) GetRepo(ctx context.Context, fullName string) (*model.RepoRecord
 	return r, err
 }
 
-func (s *Store) MarkRepoScanned(ctx context.Context, fullName, headSHA string, at time.Time) error {
-	tag, err := s.pool.Exec(ctx, "UPDATE repos SET last_head_sha = $2, last_scanned_at = $3 WHERE full_name = $1", fullName, headSHA, at)
+func (s *Store) MarkRepoScanned(ctx context.Context, fullName, ref, headSHA string, at time.Time) error {
+	tag, err := s.pool.Exec(ctx, "UPDATE repos SET last_ref = $2, last_head_sha = $3, last_scanned_at = $4 WHERE full_name = $1",
+		fullName, ref, headSHA, at)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return notFound("repo", fullName)
+	}
+	return nil
+}
+
+func (s *Store) SetRepoScanBranch(ctx context.Context, fullName, branch string) error {
+	tag, err := s.pool.Exec(ctx, "UPDATE repos SET scan_branch = $2 WHERE full_name = $1", fullName, branch)
 	if err != nil {
 		return err
 	}

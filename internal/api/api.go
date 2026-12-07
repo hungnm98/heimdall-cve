@@ -82,6 +82,8 @@ func NewHandler(s *service.Services, opts Options) http.Handler {
 	route("POST /auth-profiles/{name}/test", h.testAuthProfile)
 	route("GET /repos", h.listRepos)
 	route("GET /repos/{owner}/{name}", h.getRepo)
+	route("GET /repos/{owner}/{name}/branches", h.searchRepoBranches)
+	route("PUT /repos/{owner}/{name}/scan-branch", h.setRepoScanBranch)
 	route("GET /findings", h.listFindings)
 	route("GET /finding-groups", h.listFindingGroups)
 	route("GET /findings/{id}", h.getFinding)

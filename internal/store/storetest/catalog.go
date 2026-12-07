@@ -281,11 +281,25 @@ func testRepos(t *testing.T, c store.Catalog) {
 		t.Fatalf("GetRepo = %+v", got)
 	}
 	scannedAt := at.Add(2 * time.Hour)
-	must(t, c.MarkRepoScanned(ctx, "acme/api", "sha1", scannedAt))
+	must(t, c.MarkRepoScanned(ctx, "acme/api", "main", "sha1", scannedAt))
 	if got, _ := c.GetRepo(ctx, "acme/api"); got.LastHeadSHA != "sha1" || got.LastScannedAt == nil || !got.LastScannedAt.Equal(scannedAt) {
 		t.Fatalf("MarkRepoScanned: %+v", got)
 	}
-	wantErr(t, "mark unknown repo", c.MarkRepoScanned(ctx, "no/such", "x", at), store.ErrNotFound)
+	wantErr(t, "mark unknown repo", c.MarkRepoScanned(ctx, "no/such", "main", "x", at), store.ErrNotFound)
+	if got, _ := c.GetRepo(ctx, "acme/api"); got.LastRef != "main" {
+		t.Fatalf("LastRef = %q", got.LastRef)
+	}
+
+	must(t, c.SetRepoScanBranch(ctx, "acme/api", "uat/1.1.12"))
+	must(t, c.UpsertRepos(ctx, t1.ID, []model.Repo{upd}, at.Add(3*time.Hour))) // a relisting keeps it
+	if got, _ := c.GetRepo(ctx, "acme/api"); got.ScanBranch != "uat/1.1.12" {
+		t.Fatalf("ScanBranch = %q", got.ScanBranch)
+	}
+	must(t, c.SetRepoScanBranch(ctx, "acme/api", ""))
+	if got, _ := c.GetRepo(ctx, "acme/api"); got.ScanBranch != "" {
+		t.Fatalf("cleared ScanBranch = %q", got.ScanBranch)
+	}
+	wantErr(t, "scan branch of unknown repo", c.SetRepoScanBranch(ctx, "no/such", "x"), store.ErrNotFound)
 
 	page1, _ := c.ListRepos(ctx, store.RepoFilter{TargetID: t1.ID, Limit: 2})
 	page2, _ := c.ListRepos(ctx, store.RepoFilter{TargetID: t1.ID, Limit: 2, After: page1[len(page1)-1].FullName()})
@@ -298,7 +312,7 @@ func testRepos(t *testing.T, c store.Catalog) {
 
 	// Sorted lists, walked one repo per page. acme/api was scanned at
 	// scannedAt; acme/worker later; acme/web and other/lib never.
-	must(t, c.MarkRepoScanned(ctx, "acme/worker", "sha2", scannedAt.Add(time.Hour)))
+	must(t, c.MarkRepoScanned(ctx, "acme/worker", "main", "sha2", scannedAt.Add(time.Hour)))
 	for _, tc := range []struct {
 		sort  store.RepoSort
 		order store.SortOrder

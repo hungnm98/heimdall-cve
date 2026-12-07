@@ -206,6 +206,22 @@ export const handlers = [
     }),
   ),
   http.get(p("/repos/:owner/:name"), ({ params }) => handle(() => db.getRepo(String(params.owner), String(params.name)))),
+  http.get(p("/repos/:owner/:name/branches"), ({ request, params }) =>
+    handle(() => {
+      const url = new URL(request.url);
+      const q = (url.searchParams.get("q") ?? "").toLowerCase();
+      const limit = Number(url.searchParams.get("limit") ?? 50);
+      const items = db.repoBranches(String(params.owner), String(params.name)).filter((b) => b.toLowerCase().includes(q));
+      return { items: items.slice(0, limit) };
+    }),
+  ),
+  http.put(p("/repos/:owner/:name/scan-branch"), async ({ request, params }) =>
+    handle(async () => {
+      csrf(request);
+      const { branch = "" } = await bodyOf<{ branch?: string }>(request);
+      return db.setScanBranch(String(params.owner), String(params.name), branch);
+    }),
+  ),
 
   // ---- findings
   http.get(p("/findings"), ({ request }) =>

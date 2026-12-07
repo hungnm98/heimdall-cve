@@ -219,6 +219,35 @@ func (h *handler) getRepo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toRepoDetail(d))
 }
 
+func (h *handler) searchRepoBranches(w http.ResponseWriter, r *http.Request) {
+	q := newQuery(r)
+	query, limit := q.str("q"), q.limit()
+	if !q.ok(w) {
+		return
+	}
+	names, err := h.s.Repos.SearchBranches(r.Context(), r.PathValue("owner")+"/"+r.PathValue("name"), query, limit)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": names})
+}
+
+func (h *handler) setRepoScanBranch(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Branch string `json:"branch"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	rec, err := h.s.Repos.SetScanBranch(r.Context(), actorFrom(r.Context()), r.PathValue("owner")+"/"+r.PathValue("name"), in.Branch)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toRepoRecord(*rec))
+}
+
 // ---- findings ----
 
 // findingFilter parses the filters shared by GET /findings and GET /finding-groups.

@@ -10,6 +10,7 @@ import (
 
 	"github.com/hungnm98/heimdall-cve/internal/model"
 	"github.com/hungnm98/heimdall-cve/internal/store"
+	"github.com/hungnm98/heimdall-cve/internal/vcs"
 )
 
 type reposSvc struct{ *base }
@@ -81,6 +82,11 @@ func (s *reposSvc) Get(ctx context.Context, fullName, branch string) (*RepoDetai
 		rec = &model.RepoRecord{Repo: model.Repo{Owner: owner, Name: name, Provider: open[0].Provider}}
 	}
 	d := &RepoDetail{Record: *rec, Branch: branch, Findings: open}
+	if rec.TargetID != 0 {
+		if spec, err := s.d.Catalog.GetTarget(ctx, rec.TargetID); err == nil {
+			d.ConfigBranch = spec.BranchOverrideFor(rec.Name)
+		}
+	}
 	if d.Branches, err = s.branches(ctx, *rec, all); err != nil {
 		return nil, err
 	}
@@ -110,7 +116,10 @@ func (s *reposSvc) branches(ctx context.Context, rec model.RepoRecord, open []mo
 	if err != nil {
 		return nil, err
 	}
-	primary := rec.Ref
+	primary := rec.LastRef // the branch actually scanned (may be an override)
+	if primary == "" {
+		primary = rec.Ref
+	}
 	if primary == "" {
 		primary = rec.DefaultBranch
 	}
@@ -188,4 +197,74 @@ func upgradePlan(findings []model.Finding) []model.UpgradeItem {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Severity.Rank() > out[j].Severity.Rank() })
 	return out
+}
+
+func (s *reposSvc) SearchBranches(ctx context.Context, fullName, q string, limit int) ([]string, error) {
+	rec, err := s.d.Catalog.GetRepo(ctx, fullName)
+	if err != nil {
+		return nil, err
+	}
+	spec, err := s.d.Catalog.GetTarget(ctx, rec.TargetID)
+	if err != nil {
+		return nil, err
+	}
+	if s.d.ProviderFor == nil {
+		return nil, ErrUnavailable
+	}
+	p, err := s.d.ProviderFor(ctx, spec.Target)
+	if err != nil {
+		return nil, &UpstreamError{Err: err}
+	}
+	bl, ok := p.(vcs.BranchLister)
+	if !ok {
+		return nil, fmt.Errorf("provider %s cannot list branches: %w", p.Name(), ErrUnavailable)
+	}
+	all, err := bl.ListBranches(ctx, rec.Repo)
+	if err != nil {
+		return nil, &UpstreamError{Err: err}
+	}
+	q = strings.ToLower(strings.TrimSpace(q))
+	out := []string{}
+	for _, b := range all {
+		if strings.Contains(strings.ToLower(b), q) {
+			out = append(out, b)
+		}
+	}
+	sort.Strings(out)
+	if limit = ClampLimit(limit); len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (s *reposSvc) SetScanBranch(ctx context.Context, actor Actor, fullName, branch string) (*model.RepoRecord, error) {
+	branch = strings.TrimSpace(branch)
+	if branch != "" && !validBranchName(branch) {
+		return nil, invalid("branch", "not a valid branch name")
+	}
+	rec, err := s.d.Catalog.GetRepo(ctx, fullName)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.d.Catalog.SetRepoScanBranch(ctx, fullName, branch); err != nil {
+		return nil, err
+	}
+	s.audit(ctx, actor, "repo.scan_branch", "repo", fullName, map[string]any{"from": rec.ScanBranch, "to": branch})
+	rec.ScanBranch = branch
+	return rec, nil
+}
+
+// validBranchName is a conservative git check-ref-format for branch names.
+func validBranchName(b string) bool {
+	if len(b) > 255 || strings.HasPrefix(b, "-") || strings.HasPrefix(b, "/") || strings.HasSuffix(b, "/") ||
+		strings.HasSuffix(b, ".") || strings.HasSuffix(b, ".lock") || strings.Contains(b, "..") ||
+		strings.Contains(b, "//") || strings.Contains(b, "@{") || b == "@" {
+		return false
+	}
+	for _, r := range b {
+		if r <= ' ' || r == 0x7f || strings.ContainsRune("~^:?*[\\", r) {
+			return false
+		}
+	}
+	return true
 }

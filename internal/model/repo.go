@@ -3,6 +3,7 @@ package model
 import (
 	"fmt"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 )
@@ -29,10 +30,33 @@ type Target struct {
 	Branches []string
 	// MaxBranches caps the extra branches per repo (0 = DefaultMaxBranches).
 	MaxBranches int
-	Auth        string // auth profile used to read code
-	ListAuth    string // auth profile used to list repos (needed when Auth is ssh)
-	Repos       []string
-	Filter      RepoFilter
+	// BranchOverrides pick another primary branch for some repos of an
+	// org/user target (first match wins). A repo without that branch falls
+	// back to Branch or its default branch.
+	BranchOverrides []BranchOverride
+	Auth            string // auth profile used to read code
+	ListAuth        string // auth profile used to list repos (needed when Auth is ssh)
+	Repos           []string
+	Filter          RepoFilter
+}
+
+// BranchOverride scans Branch as the primary branch of repos whose name
+// matches one of Repos (globs such as "dax-*").
+type BranchOverride struct {
+	Repos  []string `json:"repos"`
+	Branch string   `json:"branch"`
+}
+
+// BranchOverrideFor returns the override branch for repo name, or "".
+func (t Target) BranchOverrideFor(name string) string {
+	for _, o := range t.BranchOverrides {
+		for _, g := range o.Repos {
+			if ok, _ := path.Match(strings.ToLower(g), strings.ToLower(name)); ok {
+				return o.Branch
+			}
+		}
+	}
+	return ""
 }
 
 // DefaultMaxBranches caps the extra branches scanned per repo.

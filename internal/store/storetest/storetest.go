@@ -507,6 +507,23 @@ func testBranches(t *testing.T, s store.Store) {
 	_, d = record(t, s, []string{"acme/api@release/1"}, t0.Add(2*time.Hour), rel)
 	wantIDs(t, "reopened", d.New, rel)
 
+	// The repo leaves the scan scope: every open finding of it is removed,
+	// other repos are untouched.
+	other := F("acme/web", "golang.org/x/net", "0.1.0", "GO-2024-0001", model.SeverityHigh)
+	record(t, s, []string{"acme/web"}, t0.Add(2*time.Hour), other)
+	gone, err = s.MarkReposRemoved(ctx, []string{"acme/api", "acme/none"})
+	must(t, err)
+	wantIDs(t, "repo removed", gone, main, rel)
+	if f, _ := s.GetFinding(ctx, other.ID); f.Status != model.StatusOpen {
+		t.Fatal("other repos must stay open")
+	}
+	if gone, err := s.MarkReposRemoved(ctx, nil); err != nil || len(gone) != 0 {
+		t.Fatalf("no repos: %v %v", gone, err)
+	}
+	// Back in scope: reopened as new.
+	_, d = record(t, s, []string{"acme/api"}, t0.Add(3*time.Hour), main)
+	wantIDs(t, "repo back", d.New, main)
+
 	must(t, s.PutRepoState(ctx, model.RepoState{Repo: "acme/api", Ref: "main", HeadSHA: "a", ScannedAt: t0}))
 	must(t, s.PutRepoState(ctx, model.RepoState{Repo: "acme/api", Ref: "develop", HeadSHA: "b", ScannedAt: t0}))
 	must(t, s.PutRepoState(ctx, model.RepoState{Repo: "acme/other", Ref: "main", HeadSHA: "c", ScannedAt: t0}))

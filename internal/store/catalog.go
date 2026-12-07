@@ -52,7 +52,9 @@ type Catalog interface {
 	ListRepos(ctx context.Context, f RepoFilter) ([]model.RepoRecord, error)
 	GetRepo(ctx context.Context, fullName string) (*model.RepoRecord, error)
 	// MarkRepoScanned stores the HEAD scanned (also used for incremental scans).
-	MarkRepoScanned(ctx context.Context, fullName, headSHA string, at time.Time) error
+	MarkRepoScanned(ctx context.Context, fullName, ref, headSHA string, at time.Time) error
+	// SetRepoScanBranch sets a repo's primary branch override ("" = none).
+	SetRepoScanBranch(ctx context.Context, fullName, branch string) error
 
 	// Jobs.
 	// CreateJob inserts a job, unless an active job (queued/running) with the

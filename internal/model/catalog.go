@@ -49,7 +49,11 @@ type RepoRecord struct {
 	TargetID      int64
 	LastListedAt  time.Time
 	LastHeadSHA   string
+	LastRef       string // primary branch of LastHeadSHA ("" before it was recorded)
 	LastScannedAt *time.Time
+	// ScanBranch is the primary branch chosen for this repo in the web app
+	// ("" = target branch_overrides, else Ref). Missing branches are skipped.
+	ScanBranch string
 	// OpenBySeverity is computed by the service from open findings (stores
 	// do not persist it).
 	OpenBySeverity map[Severity]int

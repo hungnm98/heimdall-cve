@@ -81,6 +81,10 @@ type Store interface {
 	// are not in keep to StatusRemoved (branch deleted or no longer scanned)
 	// and returns them.
 	MarkBranchesRemoved(ctx context.Context, repo string, keep []string) ([]model.Finding, error)
+	// MarkReposRemoved sets every open finding of repos (all branches) to
+	// StatusRemoved (repo no longer scanned: excluded, inactive, archived,
+	// gone) and returns them. Suppressed findings are left alone.
+	MarkReposRemoved(ctx context.Context, repos []string) ([]model.Finding, error)
 
 	// GetRepoState returns ErrNotFound when the repo/ref was never scanned.
 	GetRepoState(ctx context.Context, repo, ref string) (*model.RepoState, error)

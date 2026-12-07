@@ -106,6 +106,9 @@ type Target struct {
 	// default branch): names or globs such as "release/*".
 	Branches    []string `mapstructure:"branches"`
 	MaxBranches int      `mapstructure:"max_branches"` // cap on extra branches per repo (default 10)
+	// BranchOverrides scan another primary branch for some repos of an
+	// org/user target; repos without that branch keep the default one.
+	BranchOverrides []BranchOverride `mapstructure:"branch_overrides"`
 	// Schedule: cron expression for full scans ("@daily", "@every 72h",
 	// "0 2 * * *"); empty = manual only. Needs `heimdall serve` or `worker`.
 	Schedule string `mapstructure:"schedule"`
@@ -116,6 +119,12 @@ type Target struct {
 	ListAuth string   `mapstructure:"list_auth"`
 	Repos    []string `mapstructure:"repos"` // static repo names (SSH without list_auth)
 	Filters  Filters  `mapstructure:"filters"`
+}
+
+// BranchOverride: repos (name globs) scanned on branch.
+type BranchOverride struct {
+	Repos  []string `mapstructure:"repos"`
+	Branch string   `mapstructure:"branch"`
 }
 
 // Filters narrows org/user targets.
@@ -258,6 +267,17 @@ func (c *Config) Validate() error {
 		if t.MaxBranches < 0 {
 			bad("%s: max_branches must be >= 0", where)
 		}
+		for j, o := range t.BranchOverrides {
+			ow := fmt.Sprintf("%s.branch_overrides[%d]", where, j)
+			if strings.TrimSpace(o.Branch) == "" || len(o.Repos) == 0 {
+				bad("%s: repos and branch are required", ow)
+			}
+			for _, g := range o.Repos {
+				if _, err := path.Match(g, ""); err != nil {
+					bad("%s: bad glob %q", ow, g)
+				}
+			}
+		}
 		for key, expr := range map[string]string{"schedule": t.Schedule, "poll": t.Poll} {
 			if expr == "" {
 				continue
@@ -312,6 +332,9 @@ func (c *Config) ModelTargets() []model.Target {
 				MaxRepos:     t.Filters.MaxRepos,
 				InactiveDays: t.Filters.InactiveDays,
 			},
+		}
+		for _, o := range t.BranchOverrides {
+			mt.BranchOverrides = append(mt.BranchOverrides, model.BranchOverride{Repos: o.Repos, Branch: strings.TrimSpace(o.Branch)})
 		}
 		if mt.Provider == "" {
 			mt.Provider = "github"

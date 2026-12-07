@@ -137,6 +137,11 @@ func (p *Provider) ensureMirror(ctx context.Context, dir string, rm remote) erro
 		_, err = p.git.Run(ctx, dir, nil, "config", "remote.origin.url", rm.url)
 		return err
 	}
+	// No HEAD: a broken mirror (e.g. its files reaped by a tmp cleaner while
+	// the directories stayed). Clone again; the caller holds the lock.
+	if err := os.RemoveAll(dir); err != nil {
+		return fmt.Errorf("github: %w", err)
+	}
 	parent := filepath.Dir(dir)
 	if err := os.MkdirAll(parent, 0o700); err != nil {
 		return fmt.Errorf("github: %w", err)

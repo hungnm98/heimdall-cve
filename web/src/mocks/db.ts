@@ -365,6 +365,22 @@ class Db {
 
   // ---- repos & findings ---------------------------------------------------------------------
 
+  repoBranches(owner: string, name: string): string[] {
+    const r = this.repos.find((x) => x.owner === owner && x.name === name);
+    if (!r) throw notFound(`Repository ${owner}/${name}`);
+    const base = r.default_branch ?? "main";
+    return [base, "develop", "staging", "release/1.0", "release/1.1", "uat/1.1.11", "uat/1.1.12"].sort();
+  }
+
+  setScanBranch(owner: string, name: string, branch: string): RepoRecord {
+    const r = this.repos.find((x) => x.owner === owner && x.name === name);
+    if (!r) throw notFound(`Repository ${owner}/${name}`);
+    const b = branch.trim();
+    if (b.includes("..") || /\s/.test(b)) throw new MockProblem(400, "Bad Request", "invalid input", { branch: "not a valid branch name" });
+    r.scan_branch = b || undefined;
+    return this.repoRecord(r);
+  }
+
   getRepo(owner: string, name: string): RepoDetail {
     const r = this.repos.find((x) => x.owner === owner && x.name === name);
     if (!r) throw notFound(`Repository ${owner}/${name}`);

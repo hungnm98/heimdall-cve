@@ -67,3 +67,22 @@ func TestPrune(t *testing.T) {
 		t.Fatalf("resolve after mirror removal: %v", err)
 	}
 }
+
+// TestBrokenMirror: a mirror directory without HEAD (files reaped, folders
+// left) is cloned again instead of failing every read.
+func TestBrokenMirror(t *testing.T) {
+	t.Parallel()
+	p := setupSSH(t)
+	ctx := context.Background()
+	r := model.Repo{Provider: "github", Host: "github.com", Owner: "acme", Name: "api", Ref: "main"}
+	dir := p.mirrorDir(r)
+	if err := os.MkdirAll(filepath.Join(dir, "objects", "pack"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.ResolveRef(ctx, r, "main"); err != nil {
+		t.Fatalf("resolve with a broken mirror: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "HEAD")); err != nil {
+		t.Fatalf("mirror not rebuilt: %v", err)
+	}
+}

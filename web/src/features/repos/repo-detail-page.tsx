@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { ChevronLeft, GitBranch, Play, RefreshCw } from "lucide-react";
+import { ChevronLeft, GitBranch, Pencil, Play, RefreshCw } from "lucide-react";
 import * as React from "react";
-import { repoQuery, targetsQuery } from "@/api/queries";
+import { toast } from "sonner";
+import { errorMessage } from "@/api/problem";
+import { repoQuery, targetsQuery, useSetScanBranch } from "@/api/queries";
 import type { RepoDetail } from "@/api/types";
 import { BumpBadge, SeverityBadge, SeverityCounts, SupportBadge } from "@/components/badges";
 import { CopyButton, EmptyState, ErrorState, ExtLink, Field, RelativeTime } from "@/components/common";
@@ -15,12 +17,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Checkbox, Input, NativeSelect } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox, NativeSelect } from "@/components/ui/input";
 import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/misc";
 import { SortableTH, useClientSort } from "@/components/ui/sortable-header";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
 import { FindingsTable } from "@/features/findings/findings-table";
 import { useScan } from "@/features/jobs/use-scan";
+import { BranchPicker } from "@/features/repos/branch-picker";
 import { SEVERITY_RANK } from "@/lib/severity";
 import { repoUrl } from "@/lib/utils";
 
@@ -136,11 +140,15 @@ function BranchScanDialog({
   onOpenChange,
   onScan,
   initial,
+  owner,
+  name,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   onScan: (branch: string, force: boolean) => void;
   initial: string;
+  owner: string;
+  name: string;
 }) {
   const [branch, setBranch] = React.useState(initial);
   const [force, setForce] = React.useState(false);
@@ -159,8 +167,8 @@ function BranchScanDialog({
             <DialogTitle>Scan another branch</DialogTitle>
             <DialogDescription>Runs a one-off scan of this repository on the given branch. The target keeps its configured branch.</DialogDescription>
           </DialogHeader>
-          <Field id="scan-branch" label="Branch" hint="Empty = the repository's default branch.">
-            <Input value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="main" />
+          <Field id="scan-branch" label="Branch">
+            <BranchPicker id="scan-branch" owner={owner} name={name} value={branch} onChange={setBranch} />
           </Field>
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={force} onChange={(e) => setForce(e.target.checked)} /> Rescan even if the HEAD commit is unchanged
@@ -169,7 +177,89 @@ function BranchScanDialog({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit">Scan</Button>
+            <Button type="submit" disabled={!branch.trim()}>
+              Scan {branch.trim() ? <code className="text-xs">{branch.trim()}</code> : null}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+type RepoRec = RepoDetail["repo"];
+
+/** Where the primary branch scanned for a repo comes from. */
+function scanBranchSource(repo: RepoRec, configBranch?: string) {
+  if (repo.scan_branch) return { branch: repo.scan_branch, source: "custom" as const };
+  if (configBranch) return { branch: configBranch, source: "config" as const };
+  return { branch: repo.default_branch || repo.ref, source: "default" as const };
+}
+
+function ScanBranchDialog({
+  open,
+  onOpenChange,
+  repo,
+  configBranch,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  repo: RepoRec;
+  configBranch?: string;
+}) {
+  const save = useSetScanBranch();
+  const [branch, setBranch] = React.useState(repo.scan_branch ?? "");
+  const fallback = configBranch ? `${configBranch} (from config)` : `${repo.default_branch || repo.ref} (default branch)`;
+  const submit = (b: string) =>
+    save.mutate(
+      { owner: repo.owner, name: repo.name, branch: b },
+      {
+        onSuccess: () => {
+          toast.success(b ? `${repo.full_name} will scan ${b}` : `${repo.full_name} is back to ${fallback}`, {
+            description: "Applies from the next scan.",
+          });
+          onOpenChange(false);
+        },
+        onError: (err) => toast.error(errorMessage(err)),
+      },
+    );
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit(branch.trim());
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Primary scan branch</DialogTitle>
+            <DialogDescription>
+              Branch scanned for {repo.full_name} by every scan of its target. If the repository does not have it, the scan
+              skips it and uses the default branch ({repo.default_branch || repo.ref}). Reset goes back to {fallback}.
+            </DialogDescription>
+          </DialogHeader>
+          <Field id="primary-branch" label="Branch">
+            <BranchPicker id="primary-branch" owner={repo.owner} name={repo.name} value={branch} onChange={setBranch} />
+          </Field>
+          <DialogFooter className="sm:justify-between">
+            <Button
+              variant="ghost"
+              disabled={!repo.scan_branch || save.isPending}
+              onClick={() => submit("")}
+              title={`Use ${fallback}`}
+            >
+              Reset
+            </Button>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row">
+              <Button variant="outline" onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={!branch.trim() || branch.trim() === repo.scan_branch || save.isPending}>
+                Save
+              </Button>
+            </div>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -185,6 +275,7 @@ export function RepoDetailPage() {
   const targets = useQuery(targetsQuery());
   const scan = useScan();
   const [branchOpen, setBranchOpen] = React.useState(false);
+  const [primaryOpen, setPrimaryOpen] = React.useState(false);
 
   if (q.isPending)
     return (
@@ -194,7 +285,9 @@ export function RepoDetailPage() {
       </div>
     );
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
-  const { repo, findings, runtimes, upgrade_plan, branches } = q.data;
+  const { repo, findings, runtimes, upgrade_plan, branches, config_branch } = q.data;
+  const scanBranch = scanBranchSource(repo, config_branch);
+  const pending = repo.last_ref && scanBranch.branch !== repo.last_ref;
   const shown = branches.find((b) => (branch ? b.name === branch : b.primary));
   const target = targets.data?.items.find((t) => t.id === repo.target_id);
   const req = { target_id: repo.target_id, repo: repo.full_name };
@@ -231,6 +324,30 @@ export function RepoDetailPage() {
                 <GitBranch aria-hidden className="size-3" /> {repo.ref || repo.default_branch}
               </span>
             )}
+            <span className="inline-flex items-center gap-1">
+              Scans{" "}
+              <code className="text-xs text-foreground">{scanBranch.branch}</code>
+              <Badge
+                variant={scanBranch.source === "custom" ? "info" : scanBranch.source === "config" ? "purple" : "outline"}
+                title={scanBranch.source === "config" ? "Set by the target's branch_overrides" : undefined}
+              >
+                {scanBranch.source}
+              </Badge>
+              {pending ? (
+                <span className="text-xs" title={`The last scan used ${repo.last_ref}`}>
+                  (last scan: {repo.last_ref})
+                </span>
+              ) : null}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 px-1.5"
+                aria-label="Change the primary scan branch"
+                onClick={() => setPrimaryOpen(true)}
+              >
+                <Pencil aria-hidden className="size-3" />
+              </Button>
+            </span>
             <span>Target: {target?.label ?? `#${repo.target_id}`}</span>
             <span>
               Last scan: <RelativeTime value={repo.last_scanned_at} fallback="never" />
@@ -280,9 +397,14 @@ export function RepoDetailPage() {
           )}
         </TabsContent>
       </Tabs>
+      {primaryOpen ? (
+        <ScanBranchDialog open onOpenChange={setPrimaryOpen} repo={repo} configBranch={config_branch} />
+      ) : null}
       <BranchScanDialog
         open={branchOpen}
         onOpenChange={setBranchOpen}
+        owner={owner}
+        name={name}
         initial={repo.ref || repo.default_branch || ""}
         onScan={(branch, force) => scan.mutate({ ...req, branch: branch || undefined, force }, `Scan of ${repo.full_name}@${branch || "default"}`)}
       />

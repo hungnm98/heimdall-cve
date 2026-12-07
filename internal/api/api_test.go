@@ -164,6 +164,12 @@ func (p *fakeProvider) ReadFile(context.Context, model.Repo, string, string) ([]
 	return nil, nil
 }
 func (p *fakeProvider) Checkout(context.Context, model.Repo, string, string) error { return nil }
+func (p *fakeProvider) ListBranches(context.Context, model.Repo) ([]string, error) {
+	if p.err != nil {
+		return nil, p.err
+	}
+	return []string{"main", "uat/1.1.12", "UAT/1.1.11", "develop"}, nil
+}
 
 type fakeNotifier struct {
 	name string
@@ -358,6 +364,25 @@ func TestOpenAPIContract(t *testing.T) {
 		t.Fatal(rd)
 	}
 	c.expect(404, "GET", "/api/v1/repos/acme/none", nil)
+
+	br := c.expect(200, "GET", "/api/v1/repos/acme/api/branches?q=uat&limit=1", nil)
+	if items := br["items"].([]any); len(items) != 1 || items[0] != "UAT/1.1.11" {
+		t.Fatalf("branch search: %v", br)
+	}
+	c.expect(404, "GET", "/api/v1/repos/acme/none/branches", nil)
+	f.prov.err = errors.New("bad credentials")
+	c.expect(502, "GET", "/api/v1/repos/acme/api/branches", nil)
+	f.prov.err = nil
+	sb := c.expect(200, "PUT", "/api/v1/repos/acme/api/scan-branch", map[string]any{"branch": " uat/1.1.12 "})
+	if sb["scan_branch"] != "uat/1.1.12" {
+		t.Fatalf("scan branch: %v", sb)
+	}
+	if rd := c.expect(200, "GET", "/api/v1/repos/acme/api", nil); rd["repo"].(map[string]any)["scan_branch"] != "uat/1.1.12" {
+		t.Fatalf("scan branch not kept: %v", rd["repo"])
+	}
+	c.expect(400, "PUT", "/api/v1/repos/acme/api/scan-branch", map[string]any{"branch": "bad..name"})
+	c.expect(404, "PUT", "/api/v1/repos/acme/none/scan-branch", map[string]any{"branch": "main"})
+	c.expect(200, "PUT", "/api/v1/repos/acme/api/scan-branch", map[string]any{"branch": ""})
 
 	// findings
 	fl := c.expect(200, "GET", "/api/v1/findings?limit=1&min_severity=MEDIUM&status=open", nil)

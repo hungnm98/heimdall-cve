@@ -371,7 +371,7 @@ func (s *Store) GetRepo(_ context.Context, fullName string) (*model.RepoRecord, 
 	return &r, nil
 }
 
-func (s *Store) MarkRepoScanned(_ context.Context, fullName, headSHA string, at time.Time) error {
+func (s *Store) MarkRepoScanned(_ context.Context, fullName, ref, headSHA string, at time.Time) error {
 	c := &s.cat
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -380,7 +380,21 @@ func (s *Store) MarkRepoScanned(_ context.Context, fullName, headSHA string, at 
 	if !ok {
 		return notFound("repo", fullName)
 	}
-	r.LastHeadSHA, r.LastScannedAt = headSHA, &at
+	r.LastRef, r.LastHeadSHA, r.LastScannedAt = ref, headSHA, &at
+	c.repos[fullName] = r
+	return nil
+}
+
+func (s *Store) SetRepoScanBranch(_ context.Context, fullName, branch string) error {
+	c := &s.cat
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.init()
+	r, ok := c.repos[fullName]
+	if !ok {
+		return notFound("repo", fullName)
+	}
+	r.ScanBranch = branch
 	c.repos[fullName] = r
 	return nil
 }

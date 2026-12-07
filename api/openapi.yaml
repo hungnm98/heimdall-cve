@@ -261,6 +261,60 @@ paths:
               schema: { $ref: "#/components/schemas/RepoDetail" }
         "404": { $ref: "#/components/responses/Problem" }
 
+  /repos/{owner}/{name}/branches:
+    parameters:
+      - { name: owner, in: path, required: true, schema: { type: string } }
+      - { name: name, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [repos]
+      operationId: searchRepoBranches
+      summary: Search the repo's branches on the VCS host (live listing)
+      parameters:
+        - { name: q, in: query, description: Case-insensitive substring of the branch name, schema: { type: string } }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: OK (sorted by name)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { type: string } }
+        "404": { $ref: "#/components/responses/Problem" }
+        "502": { $ref: "#/components/responses/Problem" }
+
+  /repos/{owner}/{name}/scan-branch:
+    parameters:
+      - { name: owner, in: path, required: true, schema: { type: string } }
+      - { name: name, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [repos]
+      operationId: setRepoScanBranch
+      summary: Choose the primary branch scanned for this repo
+      description: >
+        Wins over the target's branch_overrides. Empty = back to the target's
+        choice. A branch the repo does not have is skipped at scan time (the
+        default branch is scanned).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch]
+              properties:
+                branch: { type: string, maxLength: 255 }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RepoRecord" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
   /findings:
     get:
       tags: [findings]
@@ -769,7 +823,9 @@ components:
             target_id: { type: integer, format: int64 }
             last_listed_at: { type: string, format: date-time }
             last_head_sha: { type: string }
+            last_ref: { type: string, description: Primary branch of last_head_sha }
             last_scanned_at: { type: [string, "null"], format: date-time }
+            scan_branch: { type: string, description: "Primary branch chosen for this repo; empty = the target's choice" }
             open_by_severity:
               type: object
               additionalProperties: { type: integer }
@@ -817,6 +873,7 @@ components:
       properties:
         repo: { $ref: "#/components/schemas/RepoRecord" }
         branch: { type: string, description: "The branch shown; empty = primary branch" }
+        config_branch: { type: string, description: "The target's branch_overrides branch for this repo (used when scan_branch is empty)" }
         branches: { type: array, items: { $ref: "#/components/schemas/BranchStatus" }, description: Scanned branches, primary first }
         findings: { type: array, items: { $ref: "#/components/schemas/Finding" } }
         runtimes: { type: array, items: { $ref: "#/components/schemas/RuntimeStatus" } }

@@ -423,6 +423,26 @@ func (s *Store) MarkBranchesRemoved(_ context.Context, repo string, keep []strin
 	return out, nil
 }
 
+func (s *Store) MarkReposRemoved(_ context.Context, repos []string) ([]model.Finding, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	gone := map[string]bool{}
+	for _, r := range repos {
+		gone[r] = true
+	}
+	var out []model.Finding
+	for _, id := range sortedIDs(s.findings) {
+		f := s.findings[id]
+		if !gone[f.Repo] || f.Status != model.StatusOpen {
+			continue
+		}
+		f.Status = model.StatusRemoved
+		s.findings[id] = f
+		out = append(out, f)
+	}
+	return out, nil
+}
+
 func commitKey(repo, sha, fp string) string { return repo + "\x00" + sha + "\x00" + fp }
 
 func (s *Store) GetSnapshot(_ context.Context, repo, sha, fp string, at time.Time) ([]byte, error) {

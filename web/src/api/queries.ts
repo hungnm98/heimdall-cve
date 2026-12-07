@@ -38,6 +38,7 @@ export const keys = {
   repos: ["repos"] as const,
   repoList: (q: ReposListQuery) => ["repos", "list", q] as const,
   repo: (owner: string, name: string, branch = "") => ["repos", "detail", owner, name, branch] as const,
+  repoBranches: (owner: string, name: string, q: string) => ["repos", "branches", owner, name, q] as const,
   findings: ["findings"] as const,
   findingList: (q: FindingsQuery) => ["findings", "list", q] as const,
   finding: (id: string) => ["findings", "detail", id] as const,
@@ -95,6 +96,15 @@ export const repoQuery = (owner: string, name: string, branch = "") =>
     queryKey: keys.repo(owner, name, branch),
     queryFn: () =>
       unwrap(api.GET("/repos/{owner}/{name}", { params: { path: { owner, name }, query: branch ? { branch } : {} } })),
+  });
+
+/** Live branch listing of a repo on its VCS host, filtered by substring. */
+export const repoBranchesQuery = (owner: string, name: string, q: string) =>
+  queryOptions({
+    queryKey: keys.repoBranches(owner, name, q),
+    queryFn: () =>
+      unwrap(api.GET("/repos/{owner}/{name}/branches", { params: { path: { owner, name }, query: { q, limit: 50 } } })),
+    staleTime: 60_000,
   });
 
 export const findingsQuery = (q: FindingsQuery) =>
@@ -279,6 +289,15 @@ export function useUnsuppressFinding() {
       void qc.invalidateQueries({ queryKey: keys.dashboard });
       void qc.invalidateQueries({ queryKey: keys.repos });
     },
+  });
+}
+
+export function useSetScanBranch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ owner, name, branch }: { owner: string; name: string; branch: string }) =>
+      unwrap(api.PUT("/repos/{owner}/{name}/scan-branch", { params: { path: { owner, name } }, body: { branch } })),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.repos }),
   });
 }
 

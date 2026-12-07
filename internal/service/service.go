@@ -163,12 +163,15 @@ type AuthProfiles interface {
 
 // RepoDetail is everything about one repo.
 type RepoDetail struct {
-	Record      model.RepoRecord
-	Branch      string          // the branch shown: "" = primary branch
-	Branches    []BranchStatus  // every scanned branch, primary first
-	Findings    []model.Finding // open on Branch, worst first
-	Runtimes    []model.RuntimeStatus
-	UpgradePlan []model.UpgradeItem
+	Record model.RepoRecord
+	Branch string // the branch shown: "" = primary branch
+	// ConfigBranch is the target's branch_overrides branch for this repo
+	// (used when Record.ScanBranch is empty); "" = none.
+	ConfigBranch string
+	Branches     []BranchStatus  // every scanned branch, primary first
+	Findings     []model.Finding // open on Branch, worst first
+	Runtimes     []model.RuntimeStatus
+	UpgradePlan  []model.UpgradeItem
 }
 
 // BranchStatus is one scanned branch of a repo.
@@ -185,6 +188,12 @@ type Repos interface {
 	List(ctx context.Context, f store.RepoFilter) (*Page[model.RepoRecord], error)
 	// Get returns a repo's open findings on branch ("" = primary branch).
 	Get(ctx context.Context, fullName, branch string) (*RepoDetail, error)
+	// SearchBranches lists the repo's branches containing q (case-insensitive),
+	// sorted, at most limit.
+	SearchBranches(ctx context.Context, fullName, q string, limit int) ([]string, error)
+	// SetScanBranch sets the primary branch scanned for the repo ("" = back
+	// to the target's choice). A branch the repo lacks is skipped at scan time.
+	SetScanBranch(ctx context.Context, actor Actor, fullName, branch string) (*model.RepoRecord, error)
 }
 
 // ---- findings ----

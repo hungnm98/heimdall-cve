@@ -227,14 +227,16 @@ type repoRecordDTO struct {
 	TargetID       int64          `json:"target_id"`
 	LastListedAt   string         `json:"last_listed_at"`
 	LastHeadSHA    string         `json:"last_head_sha,omitempty"`
+	LastRef        string         `json:"last_ref,omitempty"`
 	LastScannedAt  *string        `json:"last_scanned_at"`
+	ScanBranch     string         `json:"scan_branch,omitempty"`
 	OpenBySeverity map[string]int `json:"open_by_severity,omitempty"`
 }
 
 func toRepoRecord(r model.RepoRecord) repoRecordDTO {
 	d := repoRecordDTO{
 		repoDTO: toRepo(r.Repo), TargetID: r.TargetID, LastListedAt: ts(r.LastListedAt),
-		LastHeadSHA: r.LastHeadSHA, LastScannedAt: tsPtr(r.LastScannedAt),
+		LastHeadSHA: r.LastHeadSHA, LastRef: r.LastRef, LastScannedAt: tsPtr(r.LastScannedAt), ScanBranch: r.ScanBranch,
 	}
 	if r.OpenBySeverity != nil {
 		d.OpenBySeverity = sevCounts(r.OpenBySeverity)
@@ -324,22 +326,24 @@ type branchStatusDTO struct {
 }
 
 type repoDetailDTO struct {
-	Repo        repoRecordDTO      `json:"repo"`
-	Branch      string             `json:"branch,omitempty"` // "" = primary branch
-	Branches    []branchStatusDTO  `json:"branches"`
-	Findings    []findingDTO       `json:"findings"`
-	Runtimes    []runtimeStatusDTO `json:"runtimes"`
-	UpgradePlan []upgradeItemDTO   `json:"upgrade_plan"`
+	Repo         repoRecordDTO      `json:"repo"`
+	Branch       string             `json:"branch,omitempty"` // "" = primary branch
+	ConfigBranch string             `json:"config_branch,omitempty"`
+	Branches     []branchStatusDTO  `json:"branches"`
+	Findings     []findingDTO       `json:"findings"`
+	Runtimes     []runtimeStatusDTO `json:"runtimes"`
+	UpgradePlan  []upgradeItemDTO   `json:"upgrade_plan"`
 }
 
 func toRepoDetail(d *service.RepoDetail) repoDetailDTO {
 	out := repoDetailDTO{
-		Repo:        toRepoRecord(d.Record),
-		Branch:      d.Branch,
-		Branches:    make([]branchStatusDTO, 0, len(d.Branches)),
-		Findings:    list(d.Findings, "", toFinding).Items,
-		Runtimes:    list(d.Runtimes, "", toRuntime).Items,
-		UpgradePlan: make([]upgradeItemDTO, 0, len(d.UpgradePlan)),
+		Repo:         toRepoRecord(d.Record),
+		Branch:       d.Branch,
+		ConfigBranch: d.ConfigBranch,
+		Branches:     make([]branchStatusDTO, 0, len(d.Branches)),
+		Findings:     list(d.Findings, "", toFinding).Items,
+		Runtimes:     list(d.Runtimes, "", toRuntime).Items,
+		UpgradePlan:  make([]upgradeItemDTO, 0, len(d.UpgradePlan)),
 	}
 	for _, b := range d.Branches {
 		bd := branchStatusDTO{Name: b.Name, Primary: b.Primary, HeadSHA: b.HeadSHA, OpenBySeverity: sevCounts(b.OpenBySeverity)}

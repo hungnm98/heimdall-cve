@@ -72,8 +72,9 @@ type repoResult struct {
 	runtimes []model.Runtime
 	errs     []string
 	failed   bool
-	missing  bool // an extra branch that does not exist: skipped, not a failure
-	cached   bool // graphs came from the commit snapshot
+	missing  bool   // an extra branch that does not exist: skipped, not a failure
+	prevRef  string // primary branch of the repo's previous scan ("" = unknown)
+	cached   bool   // graphs came from the commit snapshot
 }
 
 func (r *repoResult) scope() string { return model.ScopeKey(r.repo.FullName(), r.branch) }
@@ -94,13 +95,13 @@ func (p *Pipeline) Scan(ctx context.Context, req ScanRequest, prog Progress) (*m
 	}
 	// Repos, branches and their commits are resolved before the run starts,
 	// so a poll that finds nothing new records nothing.
-	repos, branchSets := p.plan(ctx, req, prog, run)
+	repos, branchSets, gone := p.plan(ctx, req, prog, run)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if req.OnlyChanged {
 		repos = p.changedOnly(ctx, repos, prog)
-		branchSets = nil // removed branches are detected by full scans only
+		branchSets, gone = nil, nil // removed branches and repos are detected by full scans only
 		if len(repos) == 0 && len(run.ReposFailed) == 0 {
 			prog.Event("info", "", "no repository branch moved since its last scan")
 			return nil, ErrNoChanges
@@ -109,7 +110,7 @@ func (p *Pipeline) Scan(ctx context.Context, req ScanRequest, prog Progress) (*m
 	if err := p.Store.StartRun(ctx, run); err != nil {
 		return nil, fmt.Errorf("start run: %w", err)
 	}
-	err := p.scan(ctx, req, prog, run, repos, branchSets)
+	err := p.scan(ctx, req, prog, run, repos, branchSets, gone)
 	run.FinishedAt = p.now()
 	switch {
 	case err != nil:
@@ -130,7 +131,7 @@ func (p *Pipeline) Scan(ctx context.Context, req ScanRequest, prog Progress) (*m
 	return run, err
 }
 
-func (p *Pipeline) scan(ctx context.Context, req ScanRequest, prog Progress, run *model.ScanRun, repos []*repoResult, branchSets map[string][]string) error {
+func (p *Pipeline) scan(ctx context.Context, req ScanRequest, prog Progress, run *model.ScanRun, repos []*repoResult, branchSets map[string][]string, gone []string) error {
 	if len(p.VulnSources) == 0 {
 		prog.Event("warn", "", "no vulnerability source is enabled: dependencies will not be checked (enable sources.osv)")
 	}
@@ -201,7 +202,16 @@ func (p *Pipeline) scan(ctx context.Context, req ScanRequest, prog Progress, run
 	if err != nil {
 		return fmt.Errorf("record findings: %w", err)
 	}
+	p.primarySwitched(ctx, results, diff, prog)
 	p.markScanned(ctx, results, now)
+	if len(gone) > 0 {
+		closed, err := p.Store.MarkReposRemoved(ctx, gone)
+		if err != nil {
+			prog.Event("warn", "", fmt.Sprintf("close findings of repos out of scope: %v", err))
+		} else if len(closed) > 0 {
+			prog.Event("info", "", fmt.Sprintf("%d findings closed: %d repos are no longer scanned (excluded, inactive, archived or gone)", len(closed), len(gone)))
+		}
+	}
 	for repo, keep := range branchSets {
 		gone, err := p.Store.MarkBranchesRemoved(ctx, repo, keep)
 		if err != nil {
@@ -255,9 +265,12 @@ func (p *Pipeline) prune(ctx context.Context, results []*repoResult, prog Progre
 
 // ---- resolve & fetch ----
 
-func (p *Pipeline) resolve(ctx context.Context, req ScanRequest, prog Progress, run *model.ScanRun) []*repoResult {
-	var out []*repoResult
+// resolve lists the targets' repos. gone holds the repos a target listed
+// before (repo catalog) that its complete listing no longer returns and no
+// other target scans: their findings are closed after the scan.
+func (p *Pipeline) resolve(ctx context.Context, req ScanRequest, prog Progress, run *model.ScanRun) (out []*repoResult, gone []string) {
 	seen := map[string]bool{}
+	var dropped []string
 	for _, t := range req.Targets {
 		prov, err := p.ProviderFor(ctx, t)
 		if err != nil {
@@ -273,6 +286,9 @@ func (p *Pipeline) resolve(ctx context.Context, req ScanRequest, prog Progress, 
 			continue
 		}
 		tid := req.TargetIDs[t.String()]
+		if p.Catalog != nil && tid != 0 && req.Repo == "" {
+			dropped = append(dropped, p.droppedRepos(ctx, tid, repos)...)
+		}
 		if p.Catalog != nil && tid != 0 {
 			if err := p.Catalog.UpsertRepos(ctx, tid, repos, p.now()); err != nil {
 				p.log().Warn("cache repo list", "target", t.String(), "err", err)
@@ -294,6 +310,56 @@ func (p *Pipeline) resolve(ctx context.Context, req ScanRequest, prog Progress, 
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].repo.FullName() < out[j].repo.FullName() })
 	prog.Event("info", "", fmt.Sprintf("%d repos to scan", len(out)))
+	if len(dropped) > 0 {
+		claimed := p.repoTargets(ctx)
+		if claimed == nil { // unknown: close nothing
+			dropped = nil
+		}
+		for _, name := range dropped {
+			if !seen[name] && !claimed[name] {
+				gone = append(gone, name)
+			}
+		}
+	}
+	return out, gone
+}
+
+// droppedRepos returns the repos cached for target tid that its listing
+// (filters applied) no longer returns.
+func (p *Pipeline) droppedRepos(ctx context.Context, tid int64, listed []model.Repo) []string {
+	cached, err := p.Catalog.ListRepos(ctx, store.RepoFilter{TargetID: tid})
+	if err != nil {
+		p.log().Warn("list cached repos", "target_id", tid, "err", err)
+		return nil
+	}
+	in := make(map[string]bool, len(listed))
+	for _, r := range listed {
+		in[r.FullName()] = true
+	}
+	var out []string
+	for _, r := range cached {
+		if !in[r.FullName()] {
+			out = append(out, r.FullName())
+		}
+	}
+	return out
+}
+
+// repoTargets returns the repos that kind=repo targets scan (a repo excluded
+// from an org target may still have a target of its own). nil on error: no
+// repo is then closed, as every name counts as claimed.
+func (p *Pipeline) repoTargets(ctx context.Context) map[string]bool {
+	specs, err := p.Catalog.ListTargets(ctx, store.TargetFilter{})
+	if err != nil {
+		p.log().Warn("list targets", "err", err)
+		return nil
+	}
+	out := map[string]bool{}
+	for _, s := range specs {
+		if s.Kind == model.TargetRepo {
+			out[s.Owner+"/"+s.Name] = true
+		}
+	}
 	return out
 }
 
@@ -777,7 +843,7 @@ func (p *Pipeline) markScanned(ctx context.Context, results []*repoResult, at ti
 			p.log().Warn("save repo state", "repo", name, "err", err)
 		}
 		if p.Catalog != nil && r.targetID != 0 && r.branch == "" {
-			if err := p.Catalog.MarkRepoScanned(ctx, name, r.sha, at); err != nil && !errors.Is(err, store.ErrNotFound) {
+			if err := p.Catalog.MarkRepoScanned(ctx, name, r.repo.Ref, r.sha, at); err != nil && !errors.Is(err, store.ErrNotFound) {
 				p.log().Warn("mark repo scanned", "repo", name, "err", err)
 			}
 		}

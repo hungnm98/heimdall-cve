@@ -15,9 +15,11 @@ import (
 // plan resolves the targets into repo branches and the commit each points
 // to. branchSets maps a repo to its extra branches when the full set is
 // known (listing succeeded): findings of other extra branches are closed.
-func (p *Pipeline) plan(ctx context.Context, req ScanRequest, prog Progress, run *model.ScanRun) (results []*repoResult, branchSets map[string][]string) {
+func (p *Pipeline) plan(ctx context.Context, req ScanRequest, prog Progress, run *model.ScanRun) (results []*repoResult, branchSets map[string][]string, gone []string) {
 	branchSets = map[string][]string{}
-	for _, r := range p.resolve(ctx, req, prog, run) {
+	primaries, gone := p.resolve(ctx, req, prog, run)
+	p.parallel(primaries, func(r *repoResult) { p.applyBranchOverride(ctx, r, prog) })
+	for _, r := range primaries {
 		results = append(results, r)
 		extras, complete := p.extraBranches(ctx, r, prog)
 		for _, b := range extras {
@@ -30,6 +32,9 @@ func (p *Pipeline) plan(ctx context.Context, req ScanRequest, prog Progress, run
 		}
 	}
 	p.parallel(results, func(r *repoResult) {
+		if r.sha != "" { // resolved by applyBranchOverride
+			return
+		}
 		sha, err := r.prov.ResolveRef(ctx, r.repo, r.repo.Ref)
 		switch {
 		case err == nil:
@@ -54,7 +59,68 @@ func (p *Pipeline) plan(ctx context.Context, req ScanRequest, prog Progress, run
 	if extra := len(out) - countPrimary(out); extra > 0 {
 		prog.Event("info", "", fmt.Sprintf("%d extra branches to scan", extra))
 	}
-	return out, branchSets
+	return out, branchSets, gone
+}
+
+// applyBranchOverride makes r's override branch (the repo's scan branch set
+// in the web app, else the target's branch_overrides) its primary branch
+// when the branch exists; otherwise r keeps its branch. It also records the
+// primary branch of the previous scan (r.prevRef).
+func (p *Pipeline) applyBranchOverride(ctx context.Context, r *repoResult, prog Progress) {
+	var b string
+	if p.Catalog != nil && r.targetID != 0 {
+		if rec, err := p.Catalog.GetRepo(ctx, r.repo.FullName()); err == nil {
+			b, r.prevRef = rec.ScanBranch, rec.LastRef
+		}
+	}
+	if b == "" {
+		b = r.target.BranchOverrideFor(r.repo.Name)
+	}
+	if b == "" || b == r.repo.Ref {
+		return
+	}
+	sha, err := r.prov.ResolveRef(ctx, r.repo, b)
+	switch {
+	case err == nil:
+		r.repo.Ref, r.sha = b, sha
+	case errors.Is(err, vcs.ErrNotFound):
+		prog.Event("info", r.repo.FullName(), fmt.Sprintf("branch %s does not exist: scanning %s", b, r.repo.Ref))
+	default:
+		prog.Event("warn", r.repo.FullName(), fmt.Sprintf("resolve %s: %v (scanning %s)", b, err, r.repo.Ref))
+	}
+}
+
+// primarySwitched turns the "fixed" findings of repos whose primary branch
+// changed since their previous scan into "removed": they were not fixed,
+// the branch they were found on is just no longer the one scanned.
+func (p *Pipeline) primarySwitched(ctx context.Context, results []*repoResult, diff *model.Diff, prog Progress) {
+	switched := map[string]string{} // repo → previous branch
+	for _, r := range results {
+		if r.branch == "" && !r.failed && r.prevRef != "" && r.prevRef != r.repo.Ref {
+			switched[r.repo.FullName()] = r.prevRef
+		}
+	}
+	if len(switched) == 0 {
+		return
+	}
+	kept := diff.Fixed[:0]
+	moved := map[string]int{}
+	for _, f := range diff.Fixed {
+		if _, ok := switched[f.Repo]; !ok || f.Branch != "" {
+			kept = append(kept, f)
+			continue
+		}
+		if err := p.Store.SetFindingStatus(ctx, f.ID, model.StatusRemoved); err != nil {
+			prog.Event("warn", f.Repo, fmt.Sprintf("mark %s removed: %v", f.ID, err))
+			kept = append(kept, f)
+			continue
+		}
+		moved[f.Repo]++
+	}
+	diff.Fixed = kept
+	for repo, prev := range switched {
+		prog.Event("info", repo, fmt.Sprintf("primary branch changed from %s: %d findings only on %s closed as removed, not fixed", prev, moved[repo], prev))
+	}
 }
 
 func countPrimary(rs []*repoResult) int {

@@ -103,7 +103,12 @@ export function ReposPage() {
                   </TD>
                   <TD className="hidden whitespace-nowrap text-muted-foreground md:table-cell">{labelOf(r.target_id)}</TD>
                   <TD className="hidden sm:table-cell">
-                    <code className="text-xs">{r.ref || r.default_branch}</code>
+                    <code className="text-xs">{r.last_ref || r.ref || r.default_branch}</code>
+                    {r.scan_branch ? (
+                      <span className="ml-1 text-xs text-sky-700 dark:text-sky-300" title={`Primary branch chosen for this repo: ${r.scan_branch}`}>
+                        {r.scan_branch === r.last_ref ? "custom" : `→ ${r.scan_branch}`}
+                      </span>
+                    ) : null}
                   </TD>
                   <TD>
                     <RelativeTime value={r.last_scanned_at} fallback="never" />

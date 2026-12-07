@@ -405,6 +405,15 @@ func (s *Store) MarkBranchesRemoved(ctx context.Context, repo string, keep []str
 		RETURNING `+selectFinding, repo, nonNil(keep))
 }
 
+func (s *Store) MarkReposRemoved(ctx context.Context, repos []string) ([]model.Finding, error) {
+	if len(repos) == 0 {
+		return nil, nil
+	}
+	return queryFindings(ctx, s.pool, `UPDATE findings f SET status = 'removed'
+		WHERE f.repo = ANY($1) AND f.status = 'open'
+		RETURNING `+selectFinding, repos)
+}
+
 func findingRow(f model.Finding) ([]any, error) {
 	data, err := json.Marshal(f)
 	if err != nil {

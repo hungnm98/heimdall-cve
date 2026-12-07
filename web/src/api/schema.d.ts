@@ -177,6 +177,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{name}/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        /** Search the repo's branches on the VCS host (live listing) */
+        get: operations["searchRepoBranches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{name}/scan-branch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose the primary branch scanned for this repo
+         * @description Wins over the target's branch_overrides. Empty = back to the target's choice. A branch the repo does not have is skipped at scan time (the default branch is scanned).
+         */
+        put: operations["setRepoScanBranch"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/findings": {
         parameters: {
             query?: never;
@@ -538,6 +581,8 @@ export interface components {
             /** @default true */
             skip_empty?: boolean;
             max_repos?: number;
+            /** @description Skip repos with no push for this many days (0 = off). Applied only where the listing reports a push time (GitHub API). */
+            inactive_days?: number;
         };
         TargetInput: {
             kind: components["schemas"]["TargetKind"];
@@ -645,8 +690,12 @@ export interface components {
             /** Format: date-time */
             last_listed_at: string;
             last_head_sha?: string;
+            /** @description Primary branch of last_head_sha */
+            last_ref?: string;
             /** Format: date-time */
             last_scanned_at?: string | null;
+            /** @description Primary branch chosen for this repo; empty = the target's choice */
+            scan_branch?: string;
             open_by_severity?: {
                 [key: string]: number;
             };
@@ -694,6 +743,8 @@ export interface components {
             repo: components["schemas"]["RepoRecord"];
             /** @description The branch shown; empty = primary branch */
             branch?: string;
+            /** @description The target's branch_overrides branch for this repo (used when scan_branch is empty) */
+            config_branch?: string;
             /** @description Scanned branches */
             branches: components["schemas"]["BranchStatus"][];
             findings: components["schemas"]["Finding"][];
@@ -1301,6 +1352,68 @@ export interface operations {
                     "application/json": components["schemas"]["RepoDetail"];
                 };
             };
+            404: components["responses"]["Problem"];
+        };
+    };
+    searchRepoBranches: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring of the branch name */
+                q?: string;
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                owner: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK (sorted by name) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: string[];
+                    };
+                };
+            };
+            404: components["responses"]["Problem"];
+            502: components["responses"]["Problem"];
+        };
+    };
+    setRepoScanBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    branch: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoRecord"];
+                };
+            };
+            400: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
         };
     };

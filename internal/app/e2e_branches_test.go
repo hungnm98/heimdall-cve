@@ -222,3 +222,125 @@ func branchKeys(m map[string]model.Finding) []string {
 	sort.Strings(out)
 	return out
 }
+
+// TestEndToEndBranchOverride: a target's branch_overrides and a repo's
+// scan branch (which wins) pick the primary branch; a missing override
+// branch falls back to the default branch.
+func TestEndToEndBranchOverride(t *testing.T) {
+	sha := func(c byte) string { return strings.Repeat(string(c), 40) }
+	gh := &branchGitHub{
+		branches: map[string]string{"main": sha('a'), "uat/1.1.12": sha('b'), "hotfix": sha('c')},
+		commits:  map[string]map[string]string{sha('a'): npmFiles("4.17.15"), sha('b'): npmFiles("4.17.21"), sha('c'): npmFiles("4.17.15")},
+	}
+	ghSrv := httptest.NewServer(gh)
+	defer ghSrv.Close()
+	osvSrv := httptest.NewServer(fakeOSV(t))
+	defer osvSrv.Close()
+	t.Setenv("TEST_GH_TOKEN", "test-token")
+	dir := t.TempDir()
+	cfgFile := filepath.Join(dir, "heimdall.yaml")
+	if err := os.WriteFile(cfgFile, []byte(fmt.Sprintf(`
+auth_profiles: { pat: { type: token, token_env: TEST_GH_TOKEN } }
+targets: [ { kind: org, name: acme, auth: pat, base_url: %q, branch_overrides: [ { repos: ["we*"], branch: uat/1.1.12 } ] } ]
+sources: { osv: { base_url: %q } }
+store: { type: memory }
+report: { formats: [] }
+cache: { dir: %q }
+workspace: { dir: %q }
+`, ghSrv.URL, osvSrv.URL, filepath.Join(dir, "cache"), filepath.Join(dir, "ws"))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(cfgFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := New(cfg, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	ctx := context.Background()
+	cat, ok := a.Store.(store.Catalog)
+	if !ok {
+		t.Fatal("memory store is not a catalog")
+	}
+	if err := cat.SaveAuthProfile(ctx, &model.AuthProfile{Name: "pat", Type: "token", Origin: model.OriginConfig}); err != nil {
+		t.Fatal(err)
+	}
+	spec := &model.TargetSpec{Target: a.Targets[0], Origin: model.OriginConfig, Enabled: true}
+	if err := cat.SaveTarget(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	p := a.Pipeline(cat, a.ConfigProviderFor)
+	scan := func() (ref string, lodashOpen bool) {
+		t.Helper()
+		if _, err := p.Scan(ctx, core.ScanRequest{Targets: a.Targets, TargetIDs: map[string]int64{a.Targets[0].String(): spec.ID}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		rec, err := cat.GetRepo(ctx, "acme/web")
+		if err != nil {
+			t.Fatal(err)
+		}
+		fs, err := a.Store.ListFindings(ctx, store.FindingFilter{Repo: "acme/web", Status: model.StatusOpen, DefaultBranchOnly: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range fs {
+			lodashOpen = lodashOpen || f.Package.Name == "lodash"
+		}
+		return rec.LastRef, lodashOpen
+	}
+
+	if ref, open := scan(); ref != "uat/1.1.12" || open {
+		t.Fatalf("target override: scanned %q, lodash open %v; want uat/1.1.12 (fixed there)", ref, open)
+	}
+	if err := cat.SetRepoScanBranch(ctx, "acme/web", "hotfix"); err != nil {
+		t.Fatal(err)
+	}
+	if ref, open := scan(); ref != "hotfix" || !open {
+		t.Fatalf("repo scan branch: scanned %q, lodash open %v; want hotfix", ref, open)
+	}
+	if err := cat.SetRepoScanBranch(ctx, "acme/web", "gone"); err != nil {
+		t.Fatal(err)
+	}
+	if ref, _ := scan(); ref != "main" {
+		t.Fatalf("missing scan branch: scanned %q; want the default branch", ref)
+	}
+
+	// Switching the primary branch to one without lodash: the main-only
+	// finding is removed, not fixed.
+	if err := cat.SetRepoScanBranch(ctx, "acme/web", "uat/1.1.12"); err != nil {
+		t.Fatal(err)
+	}
+	if ref, open := scan(); ref != "uat/1.1.12" || open {
+		t.Fatalf("switch: scanned %q, lodash open %v", ref, open)
+	}
+	runs, err := a.Store.ListRuns(ctx, 1)
+	if err != nil || len(runs) != 1 {
+		t.Fatal(runs, err)
+	}
+	if runs[0].Stats.Fixed != 0 {
+		t.Fatalf("a primary branch switch must not count as fixed: %+v", runs[0].Stats)
+	}
+	if fixed, _ := a.Store.ListFindings(ctx, store.FindingFilter{Repo: "acme/web", Status: model.StatusFixed}); len(fixed) != 0 {
+		t.Fatalf("findings marked fixed on a branch switch: %d", len(fixed))
+	}
+	if removed, _ := a.Store.ListFindings(ctx, store.FindingFilter{Repo: "acme/web", Status: model.StatusRemoved}); len(removed) == 0 {
+		t.Fatal("main-only findings must be removed")
+	}
+
+	// The repo leaves the target's scope (excluded): its open findings are removed.
+	if err := cat.SetRepoScanBranch(ctx, "acme/web", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if _, open := scan(); !open { // back on main: lodash reopens
+		t.Fatal("lodash must reopen on main")
+	}
+	a.Targets[0].Filter.Exclude = []string{"we*"}
+	if _, err := p.Scan(ctx, core.ScanRequest{Targets: a.Targets, TargetIDs: map[string]int64{a.Targets[0].String(): spec.ID}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if open, _ := a.Store.ListFindings(ctx, store.FindingFilter{Repo: "acme/web", Status: model.StatusOpen}); len(open) != 0 {
+		t.Fatalf("excluded repo keeps %d open findings", len(open))
+	}
+}

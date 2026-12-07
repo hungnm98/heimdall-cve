@@ -23,6 +23,9 @@ targets:
     auth: gh-app
     branches: ["release/*", develop]   # scanned besides the default branch (names or globs)
     max_branches: 10                   # cap on extra branches per repo (default 10)
+    branch_overrides:                  # another primary branch for some repos (name globs; first match wins).
+      - { repos: ["payments-*"], branch: uat/1.2 }   # repos without it keep their default branch.
+                                       # Per-repo choices made in the web app win over these.
     schedule: "@daily"                 # full scan (cron, UTC; "@every 72h" = every 3 days); needs `serve`/`worker`
     poll: "@every 1h"                  # cheap check: rescan only branches whose commit moved
     filters:
