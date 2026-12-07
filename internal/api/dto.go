@@ -231,12 +231,24 @@ type repoRecordDTO struct {
 	LastScannedAt  *string        `json:"last_scanned_at"`
 	ScanBranch     string         `json:"scan_branch,omitempty"`
 	OpenBySeverity map[string]int `json:"open_by_severity,omitempty"`
+	OpenKEV        int            `json:"open_kev,omitempty"`
+	// Review is the agent's latest review (list only).
+	Review *repoReviewBriefDTO `json:"review,omitempty"`
+}
+
+type repoReviewBriefDTO struct {
+	Verdict    string  `json:"verdict"`
+	Score      float64 `json:"score"`
+	HeadSHA    string  `json:"head_sha"`
+	Current    bool    `json:"current"` // reviewed at the repo's last scanned head
+	ReviewedAt string  `json:"reviewed_at"`
 }
 
 func toRepoRecord(r model.RepoRecord) repoRecordDTO {
 	d := repoRecordDTO{
 		repoDTO: toRepo(r.Repo), TargetID: r.TargetID, LastListedAt: ts(r.LastListedAt),
 		LastHeadSHA: r.LastHeadSHA, LastRef: r.LastRef, LastScannedAt: tsPtr(r.LastScannedAt), ScanBranch: r.ScanBranch,
+		OpenKEV: r.OpenKEV,
 	}
 	if r.OpenBySeverity != nil {
 		d.OpenBySeverity = sevCounts(r.OpenBySeverity)
@@ -402,6 +414,19 @@ type findingDTO struct {
 	FirstSeen          string            `json:"first_seen"`
 	LastSeen           string            `json:"last_seen"`
 	Status             string            `json:"status"`
+	// AgentAssessment is the agent triage that applies (repo detail only; unverified).
+	AgentAssessment *assessmentBriefDTO `json:"agent_assessment,omitempty"`
+}
+
+type assessmentBriefDTO struct {
+	Decision     string   `json:"decision"`
+	Score        float64  `json:"score"`
+	Confidence   string   `json:"confidence"`
+	Rationale    string   `json:"rationale,omitempty"`
+	Evidence     []string `json:"evidence"`
+	RepoSpecific bool     `json:"repo_specific"`
+	Fresh        bool     `json:"fresh"`
+	AssessedAt   string   `json:"assessed_at"`
 }
 
 func toFinding(f model.Finding) findingDTO {
@@ -649,4 +674,72 @@ type auditEntryDTO struct {
 
 func toAudit(e model.AuditEntry) auditEntryDTO {
 	return auditEntryDTO{ID: e.ID, At: ts(e.At), Actor: e.Actor, Action: e.Action, ObjectType: e.ObjectType, ObjectID: e.ObjectID, Details: e.Details}
+}
+
+// ---- repo reviews ----
+
+type repoReviewDTO struct {
+	ID         int64    `json:"id"`
+	Branch     string   `json:"branch,omitempty"`
+	HeadSHA    string   `json:"head_sha"`
+	BaseSHA    string   `json:"base_sha,omitempty"`
+	Verdict    string   `json:"verdict"`
+	Score      float64  `json:"score"`
+	Summary    string   `json:"summary"`
+	Evidence   []string `json:"evidence"`
+	Confidence string   `json:"confidence"`
+	ReviewedBy string   `json:"reviewed_by"`
+	ReviewedAt string   `json:"reviewed_at"`
+}
+
+func toRepoReviewDTO(r model.RepoReview) repoReviewDTO {
+	return repoReviewDTO{ID: r.ID, Branch: r.Branch, HeadSHA: r.HeadSHA, BaseSHA: r.BaseSHA, Verdict: string(r.Verdict), Score: r.Score,
+		Summary: r.Summary, Evidence: nonNil(r.Evidence), Confidence: string(r.Confidence), ReviewedBy: r.ReviewedBy,
+		ReviewedAt: ts(r.ReviewedAt)}
+}
+
+type repoDeltaDTO struct {
+	SinceSHA         string   `json:"since_sha"`
+	HeadSHA          string   `json:"head_sha"`
+	NewFindings      []string `json:"new_findings"` // ids
+	ResolvedFindings []string `json:"resolved_findings"`
+	AddedDeps        []string `json:"added_deps"`
+	RemovedDeps      []string `json:"removed_deps"`
+	CompareURL       string   `json:"compare_url,omitempty"`
+}
+
+type repoReviewStatusDTO struct {
+	// Status: none (never reviewed), current (nothing changed since the
+	// latest review) or outdated (findings or direct dependencies changed).
+	Status  string          `json:"status"`
+	HeadSHA string          `json:"head_sha"`
+	Latest  *repoReviewDTO  `json:"latest,omitempty"`
+	History []repoReviewDTO `json:"history"`
+	Delta   *repoDeltaDTO   `json:"delta,omitempty"`
+}
+
+func toRepoReviewStatus(c *service.RepoReviewContext) repoReviewStatusDTO {
+	out := repoReviewStatusDTO{Status: "none", HeadSHA: c.Repo.LastHeadSHA, History: []repoReviewDTO{}}
+	switch c.Mode {
+	case service.ReviewFresh:
+		out.Status = "current"
+	case service.ReviewDelta:
+		out.Status = "outdated"
+	}
+	if c.Latest != nil {
+		r := toRepoReviewDTO(*c.Latest)
+		out.Latest = &r
+	}
+	for _, r := range c.History {
+		out.History = append(out.History, toRepoReviewDTO(r))
+	}
+	if d := c.Delta; d != nil {
+		ids := make([]string, 0, len(d.NewFindings))
+		for _, f := range d.NewFindings {
+			ids = append(ids, f.ID)
+		}
+		out.Delta = &repoDeltaDTO{SinceSHA: d.SinceSHA, HeadSHA: d.HeadSHA, NewFindings: ids, ResolvedFindings: nonNil(d.ResolvedFindings),
+			AddedDeps: nonNil(d.AddedDeps), RemovedDeps: nonNil(d.RemovedDeps), CompareURL: d.CompareURL}
+	}
+	return out
 }

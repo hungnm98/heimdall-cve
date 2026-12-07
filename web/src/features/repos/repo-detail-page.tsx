@@ -24,6 +24,7 @@ import { SortableTH, useClientSort } from "@/components/ui/sortable-header";
 import { TBody, TD, TH, THead, TR, Table } from "@/components/ui/table";
 import { FindingsTable } from "@/features/findings/findings-table";
 import { useScan } from "@/features/jobs/use-scan";
+import { AgentReviewPanel } from "@/features/repos/agent-review";
 import { BranchPicker } from "@/features/repos/branch-picker";
 import { SEVERITY_RANK } from "@/lib/severity";
 import { repoUrl } from "@/lib/utils";
@@ -372,6 +373,8 @@ export function RepoDetailPage() {
           </Button>
         </div>
       </div>
+      {/* Reviews are of the primary branch only. */}
+      {branch ? null : <AgentReviewPanel owner={owner} name={name} />}
       <Tabs defaultValue="plan">
         <TabsList>
           <TabsTrigger value="plan">Upgrade plan ({upgrade_plan.length})</TabsTrigger>

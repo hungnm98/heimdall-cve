@@ -176,6 +176,7 @@ var allTools = []string{
 	"list_targets", "list_repos", "get_inventory", "get_analysis_queue", "get_analyses", "get_findings", "get_finding",
 	"get_upgrade_plan", "get_runtime_status", "list_runs", "diff_scans", "list_sources", "triage_queue", "get_assessments",
 	"scan_target", "scan_repo", "get_scan_status", "submit_advisory", "submit_analysis", "submit_assessment", "notify_user",
+	"repo_review_queue", "get_repo_review_context", "submit_repo_review",
 }
 
 func TestToolsListed(t *testing.T) {
@@ -292,6 +293,8 @@ func TestDisabledTools(t *testing.T) {
 		"submit_assessment": {map[string]any{"finding_id": e.findings[1].ID, "decision": "fix-now", "score": 90,
 			"evidence": []string{"https://example.com/x"}, "confidence": "high"}, "--allow-agent-writes"},
 		"notify_user": {map[string]any{"title": "t", "body": "b", "severity": "LOW"}, "--allow-notify"},
+		"submit_repo_review": {map[string]any{"repo": "acme/web", "head_sha": "abcdef1234", "verdict": "ok", "score": 10,
+			"summary": "nothing urgent in this repo", "confidence": "low"}, "--allow-agent-writes"},
 	}
 	for tool, c := range cases {
 		_, errText := e.call(t, tool, c.args)
@@ -434,7 +437,7 @@ func TestPromptsAndResources(t *testing.T) {
 	for _, p := range ps.Prompts {
 		names[p.Name] = true
 	}
-	for _, n := range []string{"daily-scan", "analyze-library", "refresh-intel", "triage-findings"} {
+	for _, n := range []string{"daily-scan", "analyze-library", "refresh-intel", "triage-findings", "review-repo"} {
 		if !names[n] {
 			t.Fatalf("prompt %s missing: %v", n, names)
 		}
@@ -467,5 +470,37 @@ func TestPromptsAndResources(t *testing.T) {
 	cfgText := r.Contents[0].Text
 	if strings.Contains(cfgText, "SUPER_SECRET_TOKEN_ENV") || !strings.Contains(cfgText, "token_env") || !strings.Contains(cfgText, "allow_agent_writes false") {
 		t.Fatalf("config resource must list option keys only and the MCP flags:\n%s", cfgText)
+	}
+}
+
+func TestRepoReviewTools(t *testing.T) {
+	e := newEnv(t, true)
+	ctx := context.Background()
+	if err := e.st.MarkRepoScanned(ctx, "acme/web", "main", "abcdef1234567890", t0); err != nil {
+		t.Fatal(err)
+	}
+	items := list(t, e.ok(t, "repo_review_queue", nil), "items")
+	if len(items) != 1 || items[0].(map[string]any)["repo"] != "acme/web" || items[0].(map[string]any)["mode"] != "full" {
+		t.Fatalf("queue %v", items) // acme/api was never scanned
+	}
+	c := e.ok(t, "get_repo_review_context", map[string]any{"repo": "acme/web"})
+	if c["mode"] != "full" || c["head_sha"] != "abcdef1234567890" || len(list(t, c, "open_findings")) != 3 || c["direct_deps"] != float64(3) {
+		t.Fatalf("full context %v", c)
+	}
+	if _, errText := e.call(t, "submit_repo_review", map[string]any{"repo": "acme/web", "head_sha": "0000000", "verdict": "ok",
+		"score": 10, "summary": "nothing urgent in this repo", "confidence": "low"}); !strings.Contains(errText, "head_sha") {
+		t.Fatalf("stale head error %q", errText)
+	}
+	r := e.ok(t, "submit_repo_review", map[string]any{"repo": "acme/web", "head_sha": "abcdef1", "verdict": "action-required",
+		"score": 85, "summary": "left-pad is in CISA KEV: upgrade to 1.0.1 now", "confidence": "high"})
+	if r["head_sha"] != "abcdef1234567890" || r["open_findings_seen"] != float64(3) || r["reviewed_by"] != "mcp:test-agent" {
+		t.Fatalf("review %v", r)
+	}
+	c = e.ok(t, "get_repo_review_context", map[string]any{"repo": "acme/web"})
+	if c["mode"] != "fresh" || c["latest_review"].(map[string]any)["verdict"] != "action-required" {
+		t.Fatalf("fresh context %v", c)
+	}
+	if items := list(t, e.ok(t, "repo_review_queue", nil), "items"); len(items) != 0 {
+		t.Fatalf("a reviewed repo must leave the queue: %v", items)
 	}
 }

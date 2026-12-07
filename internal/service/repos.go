@@ -35,24 +35,7 @@ func (s *reposSvc) List(ctx context.Context, f store.RepoFilter) (*Page[model.Re
 		page.Items = items[:limit]
 		page.NextCursor = store.RepoCursor(items[limit-1], f)
 	}
-	for i := range page.Items {
-		counts, err := s.openCounts(ctx, page.Items[i].FullName())
-		if err != nil {
-			return nil, err
-		}
-		page.Items[i].OpenBySeverity = counts
-	}
 	return page, nil
-}
-
-// openCounts counts a repo's open findings by severity (one page of repos
-// at a time, so the cost is bounded by the page size).
-func (s *reposSvc) openCounts(ctx context.Context, repo string) (map[model.Severity]int, error) {
-	counts := map[model.Severity]int{}
-	err := eachFinding(ctx, s.d.Store, store.FindingFilter{Repo: repo, Status: model.StatusOpen, DefaultBranchOnly: true}, func(f model.Finding) {
-		counts[f.Severity]++
-	})
-	return counts, err
 }
 
 func (s *reposSvc) Get(ctx context.Context, fullName, branch string) (*RepoDetail, error) {

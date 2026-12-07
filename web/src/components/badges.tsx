@@ -12,10 +12,12 @@ import {
   Skull,
 } from "lucide-react";
 import type {
+  AssessmentBrief,
   BumpType,
   FindingStatus,
   JobStatus,
   Origin,
+  RepoVerdict,
   RunStatus,
   Severity,
   SupportStatus,
@@ -98,6 +100,52 @@ export function UnverifiedBadge() {
     <Badge variant="purple" title="Reported only by an AI agent; not confirmed by an advisory database">
       <Bot aria-hidden /> AI agent — unverified
     </Badge>
+  );
+}
+
+const VERDICT: Record<RepoVerdict, { v: BadgeProps["variant"]; label: string }> = {
+  ok: { v: "success", label: "OK" },
+  watch: { v: "warning", label: "Watch" },
+  "action-required": { v: "danger", label: "Action required" },
+};
+
+/** The AI agent's verdict on a repo (unverified). */
+export function RepoVerdictBadge({ verdict, title }: { verdict: RepoVerdict; title?: string }) {
+  const { v, label } = VERDICT[verdict];
+  return (
+    <Badge variant={v} title={title ?? "AI agent review — unverified"}>
+      <Bot aria-hidden /> {label}
+    </Badge>
+  );
+}
+
+const DECISION: Record<AssessmentBrief["decision"], { v: BadgeProps["variant"]; label: string }> = {
+  "fix-now": { v: "danger", label: "Fix now" },
+  schedule: { v: "warning", label: "Schedule" },
+  monitor: { v: "info", label: "Monitor" },
+  "not-affected": { v: "success", label: "Not affected" },
+  "false-positive": { v: "secondary", label: "False positive" },
+};
+
+/** The AI agent's triage of a finding (unverified); the rationale is in the tooltip. */
+export function AssessmentBadge({ assessment: a }: { assessment: AssessmentBrief }) {
+  const { v, label } = DECISION[a.decision];
+  const title = [
+    `AI agent triage — unverified (${a.confidence} confidence${a.repo_specific ? ", this repo only" : ""}${a.fresh ? "" : ", outdated"})`,
+    a.rationale,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return (
+    <span className="inline-flex flex-col items-start gap-0.5">
+      <Badge variant={v} title={title} className={a.fresh ? undefined : "opacity-60"}>
+        <Bot aria-hidden /> {label}
+      </Badge>
+      <span className="text-xs tabular-nums text-muted-foreground">
+        score {Math.round(a.score)}
+        {a.fresh ? null : " · outdated"}
+      </span>
+    </span>
   );
 }
 

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -207,7 +208,45 @@ func (h *handler) listRepos(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, list(page.Items, page.NextCursor, toRepoRecord))
+	out := list(page.Items, page.NextCursor, toRepoRecord)
+	if h.s.Intel != nil && len(page.Items) > 0 {
+		names := make([]string, 0, len(page.Items))
+		for _, it := range page.Items {
+			names = append(names, it.FullName())
+		}
+		reviews, err := h.s.Intel.LatestRepoReviews(r.Context(), names)
+		if err != nil {
+			h.writeError(w, r, err)
+			return
+		}
+		for i, it := range page.Items {
+			if rv, ok := reviews[it.FullName()]; ok {
+				out.Items[i].Review = &repoReviewBriefDTO{Verdict: string(rv.Verdict), Score: rv.Score, HeadSHA: rv.HeadSHA,
+					Current: rv.HeadSHA == it.LastHeadSHA, ReviewedAt: ts(rv.ReviewedAt)}
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// getRepoReview returns the agent's latest review of a repo, the earlier
+// ones and what changed since (404 without agent intelligence).
+func (h *handler) getRepoReview(w http.ResponseWriter, r *http.Request) {
+	if h.s.Intel == nil {
+		h.writeError(w, r, fmt.Errorf("agent intelligence is not available with this store: %w", service.ErrNotFound))
+		return
+	}
+	q := newQuery(r)
+	limit := q.limit()
+	if !q.ok(w) {
+		return
+	}
+	c, err := h.s.Intel.RepoReviewContext(r.Context(), r.PathValue("owner")+"/"+r.PathValue("name"), limit)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toRepoReviewStatus(c))
 }
 
 func (h *handler) getRepo(w http.ResponseWriter, r *http.Request) {
@@ -216,7 +255,23 @@ func (h *handler) getRepo(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toRepoDetail(d))
+	out := toRepoDetail(d)
+	if h.s.Intel != nil {
+		assessed, err := h.s.Intel.LatestAssessments(r.Context(), d.Findings, 0)
+		if err != nil {
+			h.writeError(w, r, err)
+			return
+		}
+		for i, f := range d.Findings {
+			if st, ok := assessed[f.ID]; ok {
+				a := st.Assessment
+				out.Findings[i].AgentAssessment = &assessmentBriefDTO{Decision: string(a.Decision), Score: a.Score,
+					Confidence: string(a.Confidence), Rationale: a.Rationale, Evidence: nonNil(a.Evidence),
+					RepoSpecific: a.Repo != "", Fresh: st.Fresh, AssessedAt: ts(a.AssessedAt)}
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (h *handler) searchRepoBranches(w http.ResponseWriter, r *http.Request) {

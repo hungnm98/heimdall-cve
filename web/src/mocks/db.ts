@@ -19,6 +19,8 @@ import type {
   Repo,
   RepoDetail,
   RepoRecord,
+  RepoReview,
+  RepoReviewStatus,
   ScanRun,
   Severity,
   SourceStatus,
@@ -152,7 +154,63 @@ class Db {
   }
 
   repoRecord(r: RepoRecord): RepoRecord {
-    return { ...r, open_by_severity: this.openBySeverity(this.findings.filter((f) => f.repo === r.full_name)) };
+    const open = this.findings.filter((f) => f.repo === r.full_name && f.status === "open");
+    const rv = this.getRepoReview(r.owner, r.name).latest;
+    return {
+      ...r,
+      open_by_severity: this.openBySeverity(open),
+      open_kev: open.filter((f) => f.in_kev).length || undefined,
+      review: rv
+        ? { verdict: rv.verdict, score: rv.score, head_sha: rv.head_sha, current: rv.head_sha === r.last_head_sha, reviewed_at: rv.reviewed_at }
+        : undefined,
+    };
+  }
+
+  /**
+   * AI agent reviews: the first repo with findings has a current review with
+   * one earlier review; the second one an outdated review (a finding is new
+   * since). Others are not reviewed.
+   */
+  getRepoReview(owner: string, name: string): RepoReviewStatus {
+    const r = this.repos.find((x) => x.owner === owner && x.name === name);
+    if (!r) throw notFound(`Repository ${owner}/${name}`);
+    const head = r.last_head_sha ?? "";
+    const reviewed = [...new Set(this.findings.map((f) => f.repo))].sort();
+    const idx = reviewed.indexOf(r.full_name);
+    const open = sortFindings(this.findings.filter((f) => f.repo === r.full_name && f.status === "open"));
+    const day = 24 * 3600_000;
+    const mk = (id: number, sha: string, daysAgo: number, over: Partial<RepoReview>): RepoReview => ({
+      id, branch: r.ref, head_sha: sha, verdict: "watch", score: 50, confidence: "medium", evidence: [],
+      reviewed_by: "mcp:claude-code", reviewed_at: new Date(Date.now() - daysAgo * day).toISOString(),
+      summary: "", ...over,
+    });
+    if (idx === 0) {
+      const older = mk(1, hashId(`${r.full_name}|old`).padEnd(40, "0"), 9, {
+        verdict: "watch", score: 55,
+        summary: `${open.length} open findings, none exploited yet. Plan the minor upgrades in the next sprint.`,
+      });
+      const latest = mk(2, head, 1, {
+        base_sha: older.head_sha, verdict: "action-required", score: 88, confidence: "high",
+        evidence: ["https://www.cisa.gov/known-exploited-vulnerabilities-catalog"],
+        summary: `Since the previous review a finding moved into CISA KEV.\n\n1. Upgrade ${open[0]?.package?.name ?? "the top package"} first: exploited in the wild, patch available.\n2. The remaining findings can follow in the normal upgrade cycle.`,
+      });
+      return { status: "current", head_sha: head, latest, history: [older] };
+    }
+    if (idx === 1) {
+      const since = hashId(`${r.full_name}|prev`).padEnd(40, "0");
+      const latest = mk(3, since, 4, {
+        verdict: "ok", score: 20, confidence: "medium",
+        summary: "No exploitable findings: the open ones are dev-only or not reachable from production code.",
+      });
+      return {
+        status: "outdated", head_sha: head, latest, history: [],
+        delta: {
+          since_sha: since, head_sha: head, new_findings: open.slice(0, 1).map((f) => f.id), resolved_findings: [],
+          added_deps: [], removed_deps: [], compare_url: `https://github.com/${r.full_name}/compare/${since.slice(0, 12)}...${head.slice(0, 12)}`,
+        },
+      };
+    }
+    return { status: "none", head_sha: head, history: [] };
   }
 
   profile(p: AuthProfile): AuthProfile {
@@ -390,7 +448,15 @@ class Db {
     return {
       repo: this.repoRecord(r),
       branches: [{ name: r.ref, primary: true, open_by_severity: open }],
-      findings: sortFindings(findings).map((f) => this.publicFinding(f)),
+      findings: sortFindings(findings).map((f) => ({
+        ...this.publicFinding(f),
+        // AI triage on exploited findings, as an agent would after triage_queue.
+        agent_assessment: f.in_kev
+          ? { decision: "fix-now" as const, score: 92, confidence: "high" as const, rationale: "Listed in CISA KEV and a patch release exists.",
+              evidence: ["https://www.cisa.gov/known-exploited-vulnerabilities-catalog"], repo_specific: false, fresh: true,
+              assessed_at: new Date(Date.now() - 2 * 24 * 3600_000).toISOString() }
+          : undefined,
+      })),
       runtimes: runtimesFor(r.full_name),
       upgrade_plan: upgradePlan(findings),
     };

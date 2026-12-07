@@ -361,10 +361,11 @@ func (s *Store) UpsertRepos(ctx context.Context, targetID int64, repos []model.R
 
 const repoCols = "data, target_id, last_listed_at, last_head_sha, last_scanned_at, last_ref, scan_branch"
 
-func scanRepo(row pgx.Row) (*model.RepoRecord, error) {
+func scanRepo(row pgx.Row, extra ...any) (*model.RepoRecord, error) {
 	var r model.RepoRecord
 	var data []byte
-	if err := row.Scan(&data, &r.TargetID, &r.LastListedAt, &r.LastHeadSHA, &r.LastScannedAt); err != nil {
+	dest := append([]any{&data, &r.TargetID, &r.LastListedAt, &r.LastHeadSHA, &r.LastScannedAt, &r.LastRef, &r.ScanBranch}, extra...)
+	if err := row.Scan(dest...); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(data, &r.Repo); err != nil {
@@ -405,22 +406,54 @@ func (s *Store) ListRepos(ctx context.Context, f store.RepoFilter) ([]model.Repo
 		if err != nil {
 			return nil, err
 		}
-		if sortKey == store.RepoSortLastScanned {
+		switch sortKey {
+		case store.RepoSortLastScanned:
 			args = append(args, k.Scanned, k.Name) // nil = never scanned
 			where = append(where, fmt.Sprintf("(%s) %s (COALESCE($%d::timestamptz, '-infinity'::timestamptz), $%d)",
 				key, op, len(args)-1, len(args)))
-		} else {
+		case store.RepoSortRisk:
+			// Counts are negated so that one row comparison gives
+			// "counts desc, name asc" (and its reverse for asc).
+			ph := make([]string, 0, len(k.Risk)+1)
+			for _, n := range k.Risk {
+				args = append(args, -n)
+				ph = append(ph, fmt.Sprintf("$%d", len(args)))
+			}
+			args = append(args, k.Name)
+			ph = append(ph, fmt.Sprintf("$%d", len(args)))
+			riskOp := map[string]string{">": "<", "<": ">"}[op] // risk desc = negated tuple asc
+			where = append(where, fmt.Sprintf("(-o.kev, -o.crit, -o.high, -o.med, -o.low, r.full_name) %s (%s)",
+				riskOp, strings.Join(ph, ", ")))
+		default:
 			add("full_name "+op+" $%d", k.Name)
 		}
 	}
-	sql := "SELECT " + repoCols + " FROM repos"
+	// Open primary-branch finding counts, one index-only lookup per repo
+	// (findings_open_primary_idx); for the risk order every repo is counted.
+	sql := "SELECT r." + strings.ReplaceAll(repoCols, ", ", ", r.") + `, o.kev, o.crit, o.high, o.med, o.low, o.unknown
+	FROM repos r LEFT JOIN LATERAL (
+		SELECT count(*) FILTER (WHERE in_kev) AS kev,
+			count(*) FILTER (WHERE severity_rank = 4) AS crit,
+			count(*) FILTER (WHERE severity_rank = 3) AS high,
+			count(*) FILTER (WHERE severity_rank = 2) AS med,
+			count(*) FILTER (WHERE severity_rank = 1) AS low,
+			count(*) FILTER (WHERE severity_rank = 0) AS unknown
+		FROM findings WHERE repo = r.full_name AND status = 'open' AND branch = ''
+	) o ON true`
 	if len(where) > 0 {
 		sql += " WHERE " + strings.Join(where, " AND ")
 	}
 	args = append(args, limitArg(f.Limit))
 	orderBy := "full_name" + dir
-	if sortKey == store.RepoSortLastScanned {
+	switch sortKey {
+	case store.RepoSortLastScanned:
 		orderBy = "COALESCE(last_scanned_at, '-infinity'::timestamptz)" + dir + ", full_name" + dir
+	case store.RepoSortRisk:
+		rdir, ndir := " DESC", "" // desc: most at risk first, then A→Z
+		if order == store.OrderAsc {
+			rdir, ndir = "", " DESC"
+		}
+		orderBy = "o.kev" + rdir + ", o.crit" + rdir + ", o.high" + rdir + ", o.med" + rdir + ", o.low" + rdir + ", r.full_name" + ndir
 	}
 	sql += fmt.Sprintf(" ORDER BY %s LIMIT $%d", orderBy, len(args))
 	rows, err := s.pool.Query(ctx, sql, args...)
@@ -430,9 +463,18 @@ func (s *Store) ListRepos(ctx context.Context, f store.RepoFilter) ([]model.Repo
 	defer rows.Close()
 	var out []model.RepoRecord
 	for rows.Next() {
-		r, err := scanRepo(rows)
+		var kev, crit, high, med, low, unknown int
+		r, err := scanRepo(rows, &kev, &crit, &high, &med, &low, &unknown)
 		if err != nil {
 			return nil, err
+		}
+		r.OpenKEV = kev
+		r.OpenBySeverity = map[model.Severity]int{}
+		for sev, n := range map[model.Severity]int{model.SeverityCritical: crit, model.SeverityHigh: high,
+			model.SeverityMedium: med, model.SeverityLow: low, model.SeverityUnknown: unknown} {
+			if n > 0 {
+				r.OpenBySeverity[sev] = n
+			}
 		}
 		out = append(out, *r)
 	}

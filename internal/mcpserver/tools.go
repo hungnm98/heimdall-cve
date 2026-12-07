@@ -156,6 +156,26 @@ type assessmentIn struct {
 	RepoSpecific bool     `json:"repo_specific,omitempty" jsonschema:"the decision depends on this repo's code (e.g. the vulnerable function is not reachable here); default: applies to every repo using this package version"`
 }
 
+type reviewQueueIn struct {
+	Limit        int  `json:"limit,omitempty" jsonschema:"max items (default 20, max 100)"`
+	IncludeClean bool `json:"include_clean,omitempty" jsonschema:"also list never-reviewed repos without open findings"`
+}
+
+type reviewContextIn struct {
+	Repo    string `json:"repo" jsonschema:"owner/name"`
+	History int    `json:"history,omitempty" jsonschema:"previous reviews to include besides the latest (default 5, max 100)"`
+}
+
+type repoReviewIn struct {
+	Repo       string   `json:"repo" jsonschema:"owner/name"`
+	HeadSHA    string   `json:"head_sha" jsonschema:"head_sha from get_repo_review_context (the commit you reviewed; 7+ characters)"`
+	Verdict    string   `json:"verdict" jsonschema:"ok, watch or action-required"`
+	Score      float64  `json:"score" jsonschema:"your risk for the repo, 0 to 100"`
+	Summary    string   `json:"summary" jsonschema:"the repo's security state for its team: what matters, what to do first, what changed since the previous review; 20 to 4000 characters, Markdown"`
+	Evidence   []string `json:"evidence,omitempty" jsonschema:"https URLs you relied on"`
+	Confidence string   `json:"confidence" jsonschema:"low, medium or high"`
+}
+
 type assessmentsIn struct {
 	FindingID string `json:"finding_id" jsonschema:"finding id"`
 	Limit     int    `json:"limit,omitempty" jsonschema:"max assessments, newest first (default 20)"`
@@ -180,6 +200,8 @@ func (s *Server) addTools() {
 	addTool(s, "get_finding", "One finding in full: advisory, aliases, references, fix versions, recommendation, suppression.", s.getFinding)
 	addTool(s, "triage_queue", "Open findings to assess next (HIGH+ by default, KEV and malicious always), without a fresh agent assessment, highest priority first. One item per advisory and package version covers every repo listed. Each item says why.", s.triageQueue)
 	addTool(s, "get_assessments", "Agent assessments of a finding (repo-wide and for its repo), newest first.", s.getAssessments)
+	addTool(s, "repo_review_queue", "Repos to review next, most at risk first: never reviewed (with open findings unless include_clean), or reviewed but with new or resolved findings or changed direct dependencies since. A repo whose head moved without such a change is not listed. Each item says why.", s.repoReviewQueue)
+	addTool(s, "get_repo_review_context", "Everything to review one repo, sized to the work: mode full (never reviewed: open findings and dependency count), delta (only what changed since the latest review: new and resolved findings, added and removed direct dependencies, a compare URL) or fresh (nothing to do). Includes the latest and previous reviews to build on.", s.getRepoReviewContext)
 	addTool(s, "get_upgrade_plan", "Per-package upgrade plan of a repo (recommended version, bump size, advisories fixed).", s.getUpgradePlan)
 	addTool(s, "get_runtime_status", "Runtime support status (Go/Node/Ruby EOL) of a repo, or open runtime findings across all repos.", s.getRuntimeStatus)
 	addTool(s, "list_runs", "Scan runs, newest first, with stats. Paginated.", s.listRuns)
@@ -191,6 +213,7 @@ func (s *Server) addTools() {
 	addTool(s, "submit_advisory", "Submit a vulnerability not yet in public databases, as an OSV record with evidence (needs --allow-agent-writes). Stored as source agent, unverified; it merges with the public record once one shares an alias.", s.submitAdvisory)
 	addTool(s, "submit_analysis", "Record your assessment of a library with evidence (needs --allow-agent-writes).", s.submitAnalysis)
 	addTool(s, "submit_assessment", "Record your triage of a finding: decision, urgency score and rationale with evidence (needs --allow-agent-writes). Shown beside the finding as unverified; it never changes its priority or status.", s.submitAssessment)
+	addTool(s, "submit_repo_review", "Record your security review of a repo at its last scanned head: verdict, risk score and a summary for the team (needs --allow-agent-writes). Heimdall stores the findings and dependencies you saw, so the next review only covers the change. Shown on the repo page as unverified.", s.submitRepoReview)
 	addTool(s, "notify_user", "Send one concise message to the team through the configured notifiers (needs --allow-notify). Identical messages are sent once; there is a daily limit.", s.notifyUser)
 }
 
@@ -652,4 +675,92 @@ func (s *Server) notifyUser(ctx context.Context, actor service.Actor, in notifyI
 		note = "not sent: an identical message was already sent"
 	}
 	return map[string]any{"sent": sent, "note": note}, nil
+}
+
+// ---- repo reviews ----
+
+func (s *Server) repoReviewQueue(ctx context.Context, _ service.Actor, in reviewQueueIn) (any, error) {
+	if s.svcs.Intel == nil {
+		return nil, errNoIntel
+	}
+	q, err := s.svcs.Intel.RepoReviewQueue(ctx, toolLimit(in.Limit), in.IncludeClean)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]reviewQueueOut, 0, len(q))
+	for _, it := range q {
+		out = append(out, toReviewQueue(it))
+	}
+	return map[string]any{"items": out}, nil
+}
+
+func (s *Server) getRepoReviewContext(ctx context.Context, _ service.Actor, in reviewContextIn) (any, error) {
+	if s.svcs.Intel == nil {
+		return nil, errNoIntel
+	}
+	history := in.History
+	if history <= 0 {
+		history = 5
+	}
+	c, err := s.svcs.Intel.RepoReviewContext(ctx, in.Repo, history)
+	if err != nil {
+		return nil, err
+	}
+	out := reviewContextOut{Repo: c.Repo.FullName(), Branch: c.Repo.LastRef, HeadSHA: c.Repo.LastHeadSHA, Mode: string(c.Mode),
+		OpenTotal: c.OpenTotal, DirectDeps: c.DirectDeps}
+	switch c.Mode {
+	case service.ReviewFull:
+		out.Instructions = "First review: assess the open findings (get_findings / get_finding for more) and the dependencies (get_inventory), then submit_repo_review."
+	case service.ReviewDelta:
+		out.Instructions = "Build on latest_review: look only at delta, then submit_repo_review with an updated summary that keeps what still holds."
+	case service.ReviewFresh:
+		out.Instructions = "Nothing changed since latest_review: no review needed."
+	}
+	if c.Latest != nil {
+		r := toRepoReview(*c.Latest)
+		out.Latest = &r
+	}
+	for _, r := range c.History {
+		out.History = append(out.History, toRepoReview(r))
+	}
+	findings := c.OpenFindings
+	if c.Delta != nil {
+		findings = c.Delta.NewFindings
+	}
+	assessed, err := s.assessmentsOf(ctx, findings)
+	if err != nil {
+		return nil, err
+	}
+	withAssessments := func(fs []model.Finding) []findingOut {
+		out := make([]findingOut, 0, len(fs))
+		for _, f := range fs {
+			fo := toFinding(f)
+			if st, ok := assessed[f.ID]; ok {
+				fo.AgentAssessment = toAssessmentBrief(st)
+			}
+			out = append(out, fo)
+		}
+		return out
+	}
+	if c.Delta != nil {
+		out.Delta = &deltaOut{SinceSHA: c.Delta.SinceSHA, HeadSHA: c.Delta.HeadSHA, NewFindings: withAssessments(c.Delta.NewFindings),
+			ResolvedFindings: c.Delta.ResolvedFindings, AddedDeps: c.Delta.AddedDeps, RemovedDeps: c.Delta.RemovedDeps, CompareURL: c.Delta.CompareURL}
+	} else {
+		out.OpenFindings = withAssessments(c.OpenFindings)
+	}
+	return out, nil
+}
+
+func (s *Server) submitRepoReview(ctx context.Context, actor service.Actor, in repoReviewIn) (any, error) {
+	if s.svcs.Intel == nil {
+		return nil, errNoIntel
+	}
+	r, err := s.svcs.Intel.SubmitRepoReview(ctx, actor, service.RepoReviewInput{
+		Repo: in.Repo, HeadSHA: in.HeadSHA, Verdict: model.RepoVerdict(in.Verdict), Score: in.Score, Summary: in.Summary,
+		Evidence: in.Evidence, Confidence: model.Confidence(in.Confidence),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return toRepoReview(*r), nil
 }

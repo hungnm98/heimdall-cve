@@ -192,20 +192,30 @@ export const handlers = [
       const url = new URL(request.url);
       const q = (url.searchParams.get("q") ?? "").toLowerCase();
       const target = url.searchParams.get("target_id");
-      const { sort, order } = sortParams(url.searchParams, ["name", "last_scanned"] as const, "name", ["name"]);
+      const { sort, order } = sortParams(url.searchParams, ["name", "last_scanned", "risk"] as const, "name", ["name"]);
       const dir = order === "asc" ? 1 : -1;
       const scanned = (r: RepoRecord) => (r.last_scanned_at ? Date.parse(r.last_scanned_at) : -Infinity);
+      const risk = (r: RepoRecord) => {
+        const c = r.open_by_severity ?? {};
+        return [r.open_kev ?? 0, c.CRITICAL ?? 0, c.HIGH ?? 0, c.MEDIUM ?? 0, c.LOW ?? 0];
+      };
+      const byName = (a: RepoRecord, b: RepoRecord) => (a.full_name < b.full_name ? -1 : a.full_name > b.full_name ? 1 : 0);
       const items = db.repos
         .filter((r) => (!q || r.full_name.toLowerCase().includes(q)) && (!target || r.target_id === Number(target)))
-        .sort(
-          (a, b) =>
-            dir * ((sort === "last_scanned" ? scanned(a) - scanned(b) : 0) || (a.full_name < b.full_name ? -1 : a.full_name > b.full_name ? 1 : 0)),
-        )
-        .map((r) => db.repoRecord(r));
+        .map((r) => db.repoRecord(r))
+        .sort((a, b) => {
+          if (sort === "risk") {
+            const ra = risk(a), rb = risk(b);
+            const i = ra.findIndex((v, j) => v !== rb[j]);
+            return i >= 0 ? dir * ((ra[i] ?? 0) - (rb[i] ?? 0)) : -dir * byName(a, b); // names run opposite to risk
+          }
+          return dir * ((sort === "last_scanned" ? scanned(a) - scanned(b) : 0) || byName(a, b));
+        });
       return page(items, url, `${sort}:${order}`);
     }),
   ),
   http.get(p("/repos/:owner/:name"), ({ params }) => handle(() => db.getRepo(String(params.owner), String(params.name)))),
+  http.get(p("/repos/:owner/:name/review"), ({ params }) => handle(() => db.getRepoReview(String(params.owner), String(params.name)))),
   http.get(p("/repos/:owner/:name/branches"), ({ request, params }) =>
     handle(() => {
       const url = new URL(request.url);

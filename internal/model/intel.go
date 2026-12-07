@@ -102,6 +102,36 @@ func (a FindingAssessment) Key() AssessmentKey {
 	return AssessmentKey{AdvisoryID: a.AdvisoryID, Ecosystem: a.Ecosystem, Package: a.Package, Version: a.Version, Repo: a.Repo}
 }
 
+// RepoVerdict is an agent's overall security call on a repo at one commit.
+type RepoVerdict string
+
+const (
+	RepoVerdictOK             RepoVerdict = "ok"              // nothing to act on
+	RepoVerdictWatch          RepoVerdict = "watch"           // worth tracking, no urgent action
+	RepoVerdictActionRequired RepoVerdict = "action-required" // someone should act soon
+)
+
+// RepoReview is one agent security review of a repo's primary branch at one
+// commit (history is kept; the newest wins). Findings and Deps record what
+// the agent saw, so the next review only has to cover what changed since.
+// Like assessments, it is unverified input and never changes findings.
+type RepoReview struct {
+	ID         int64
+	Repo       string // owner/name
+	Branch     string // primary branch reviewed
+	HeadSHA    string // commit reviewed (the repo's last scanned head)
+	BaseSHA    string // HeadSHA of the review this one built on ("" = first review)
+	Verdict    RepoVerdict
+	Score      float64 // 0-100, the agent's risk
+	Summary    string
+	Evidence   []string // https URLs; may be empty
+	Confidence Confidence
+	Findings   []string // open primary-branch finding IDs when reviewed, sorted
+	Deps       []string // direct dependencies when reviewed ("ecosystem/name@version"), sorted
+	ReviewedBy string
+	ReviewedAt time.Time
+}
+
 // InventoryItem is one dependency of one manifest, as last scanned.
 type InventoryItem struct {
 	Repo         string

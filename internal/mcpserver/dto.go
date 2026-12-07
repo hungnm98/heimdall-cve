@@ -379,3 +379,81 @@ func toJob(j model.Job) jobOut {
 		CreatedAt: ts(j.CreatedAt), StartedAt: tsPtr(j.StartedAt), FinishedAt: tsPtr(j.FinishedAt),
 	}
 }
+
+// ---- repo reviews ----
+
+type repoReviewOut struct {
+	ID         int64    `json:"id"`
+	Repo       string   `json:"repo"`
+	Branch     string   `json:"branch,omitempty"`
+	HeadSHA    string   `json:"head_sha"`
+	BaseSHA    string   `json:"base_sha,omitempty"` // the review this one built on
+	Verdict    string   `json:"verdict"`
+	Score      float64  `json:"score"`
+	Summary    string   `json:"summary"`
+	Evidence   []string `json:"evidence,omitempty"`
+	Confidence string   `json:"confidence"`
+	Findings   int      `json:"open_findings_seen"`
+	Deps       int      `json:"direct_deps_seen"`
+	ReviewedBy string   `json:"reviewed_by"`
+	ReviewedAt string   `json:"reviewed_at"`
+}
+
+func toRepoReview(r model.RepoReview) repoReviewOut {
+	return repoReviewOut{ID: r.ID, Repo: r.Repo, Branch: r.Branch, HeadSHA: r.HeadSHA, BaseSHA: r.BaseSHA, Verdict: string(r.Verdict),
+		Score: r.Score, Summary: r.Summary, Evidence: r.Evidence, Confidence: string(r.Confidence), Findings: len(r.Findings),
+		Deps: len(r.Deps), ReviewedBy: r.ReviewedBy, ReviewedAt: ts(r.ReviewedAt)}
+}
+
+type deltaOut struct {
+	SinceSHA         string       `json:"since_sha"`
+	HeadSHA          string       `json:"head_sha"`
+	NewFindings      []findingOut `json:"new_findings"`
+	ResolvedFindings []string     `json:"resolved_finding_ids"`
+	AddedDeps        []string     `json:"added_direct_deps"`
+	RemovedDeps      []string     `json:"removed_direct_deps"`
+	CompareURL       string       `json:"compare_url,omitempty"`
+}
+
+type reviewContextOut struct {
+	Repo         string          `json:"repo"`
+	Branch       string          `json:"branch,omitempty"`
+	HeadSHA      string          `json:"head_sha"`
+	Mode         string          `json:"mode"` // full, delta or fresh
+	Instructions string          `json:"instructions"`
+	Latest       *repoReviewOut  `json:"latest_review,omitempty"`
+	History      []repoReviewOut `json:"previous_reviews,omitempty"`
+	Delta        *deltaOut       `json:"delta,omitempty"`
+	OpenFindings []findingOut    `json:"open_findings,omitempty"` // full mode, worst first, max 50
+	OpenTotal    int             `json:"open_total,omitempty"`
+	DirectDeps   int             `json:"direct_deps,omitempty"`
+}
+
+type reviewQueueOut struct {
+	Repo             string         `json:"repo"`
+	HeadSHA          string         `json:"head_sha"`
+	Mode             string         `json:"mode"` // full or delta
+	OpenBySeverity   map[string]int `json:"open_by_severity,omitempty"`
+	OpenKEV          int            `json:"open_kev,omitempty"`
+	LatestVerdict    string         `json:"latest_verdict,omitempty"`
+	LatestHeadSHA    string         `json:"latest_head_sha,omitempty"`
+	NewFindings      int            `json:"new_findings,omitempty"`
+	ResolvedFindings int            `json:"resolved_findings,omitempty"`
+	DepChanges       int            `json:"dep_changes,omitempty"`
+	Reason           string         `json:"reason"`
+}
+
+func toReviewQueue(it service.RepoReviewQueueItem) reviewQueueOut {
+	out := reviewQueueOut{Repo: it.Repo.FullName(), HeadSHA: it.Repo.LastHeadSHA, Mode: string(it.Mode), OpenKEV: it.Repo.OpenKEV,
+		NewFindings: it.NewFindings, ResolvedFindings: it.ResolvedFindings, DepChanges: it.DepChanges, Reason: it.Reason}
+	if len(it.Repo.OpenBySeverity) > 0 {
+		out.OpenBySeverity = map[string]int{}
+		for k, v := range it.Repo.OpenBySeverity {
+			out.OpenBySeverity[string(k)] = v
+		}
+	}
+	if it.Latest != nil {
+		out.LatestVerdict, out.LatestHeadSHA = string(it.Latest.Verdict), it.Latest.HeadSHA
+	}
+	return out
+}

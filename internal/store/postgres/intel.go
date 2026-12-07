@@ -315,3 +315,54 @@ func (s *Store) queryAssessments(ctx context.Context, sql string, args ...any) (
 	}
 	return out, rows.Err()
 }
+
+const repoReviewCols = `id, repo, branch, head_sha, base_sha, verdict, score, summary, evidence, confidence,
+	findings, deps, reviewed_by, reviewed_at`
+
+func (s *Store) SaveRepoReview(ctx context.Context, r *model.RepoReview) error {
+	return s.pool.QueryRow(ctx, `INSERT INTO repo_reviews
+		(repo, branch, head_sha, base_sha, verdict, score, summary, evidence, confidence, findings, deps, reviewed_by, reviewed_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+		r.Repo, r.Branch, r.HeadSHA, r.BaseSHA, string(r.Verdict), r.Score, r.Summary, nonNil(r.Evidence),
+		string(r.Confidence), nonNil(r.Findings), nonNil(r.Deps), r.ReviewedBy, r.ReviewedAt,
+	).Scan(&r.ID)
+}
+
+func (s *Store) RepoReviews(ctx context.Context, repo string, limit int) ([]model.RepoReview, error) {
+	var lim any
+	if limit > 0 {
+		lim = limit
+	}
+	return s.queryRepoReviews(ctx, "SELECT "+repoReviewCols+" FROM repo_reviews WHERE repo = $1 ORDER BY id DESC LIMIT $2", repo, lim)
+}
+
+func (s *Store) LatestRepoReviews(ctx context.Context, repos []string) ([]model.RepoReview, error) {
+	if repos == nil {
+		return s.queryRepoReviews(ctx, "SELECT DISTINCT ON (repo) "+repoReviewCols+" FROM repo_reviews ORDER BY repo, id DESC")
+	}
+	if len(repos) == 0 {
+		return nil, nil
+	}
+	return s.queryRepoReviews(ctx, "SELECT DISTINCT ON (repo) "+repoReviewCols+
+		" FROM repo_reviews WHERE repo = ANY($1) ORDER BY repo, id DESC", repos)
+}
+
+func (s *Store) queryRepoReviews(ctx context.Context, sql string, args ...any) ([]model.RepoReview, error) {
+	rows, err := s.pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.RepoReview
+	for rows.Next() {
+		var r model.RepoReview
+		var verdict, conf string
+		if err := rows.Scan(&r.ID, &r.Repo, &r.Branch, &r.HeadSHA, &r.BaseSHA, &verdict, &r.Score, &r.Summary, &r.Evidence,
+			&conf, &r.Findings, &r.Deps, &r.ReviewedBy, &r.ReviewedAt); err != nil {
+			return nil, err
+		}
+		r.Verdict, r.Confidence = model.RepoVerdict(verdict), model.Confidence(conf)
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}

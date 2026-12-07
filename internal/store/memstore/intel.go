@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,6 +23,7 @@ type intel struct {
 	seq       int64
 	assessed  []model.FindingAssessment // append-only history
 	assessSeq int64
+	reviews   []model.RepoReview // append-only history, oldest first
 }
 
 func (s *Store) ReplaceInventory(_ context.Context, repo string, items []model.InventoryItem, _ time.Time) error {
@@ -313,5 +315,54 @@ func (s *Store) AssessmentHistory(_ context.Context, k model.AssessmentKey, limi
 			}
 		}
 	}
+	return out, nil
+}
+
+func cloneReview(r model.RepoReview) model.RepoReview {
+	r.Evidence, r.Findings, r.Deps = slices.Clone(r.Evidence), slices.Clone(r.Findings), slices.Clone(r.Deps)
+	return r
+}
+
+func (s *Store) SaveRepoReview(_ context.Context, r *model.RepoReview) error {
+	in := &s.intel
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	r.ID = int64(len(in.reviews)) + 1
+	in.reviews = append(in.reviews, cloneReview(*r))
+	return nil
+}
+
+func (s *Store) RepoReviews(_ context.Context, repo string, limit int) ([]model.RepoReview, error) {
+	in := &s.intel
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	var out []model.RepoReview
+	for i := len(in.reviews) - 1; i >= 0 && (limit <= 0 || len(out) < limit); i-- {
+		if in.reviews[i].Repo == repo {
+			out = append(out, cloneReview(in.reviews[i]))
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) LatestRepoReviews(_ context.Context, repos []string) ([]model.RepoReview, error) {
+	in := &s.intel
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	want := map[string]bool{}
+	for _, r := range repos {
+		want[r] = true
+	}
+	latest := map[string]model.RepoReview{}
+	for _, r := range in.reviews { // oldest first: the newest wins
+		if repos == nil || want[r.Repo] {
+			latest[r.Repo] = r
+		}
+	}
+	out := make([]model.RepoReview, 0, len(latest))
+	for _, r := range latest {
+		out = append(out, cloneReview(r))
+	}
+	slices.SortFunc(out, func(a, b model.RepoReview) int { return strings.Compare(a.Repo, b.Repo) })
 	return out, nil
 }

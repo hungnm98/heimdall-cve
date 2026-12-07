@@ -226,9 +226,9 @@ paths:
         - { name: q, in: query, description: Substring of owner/name, schema: { type: string } }
         - name: sort
           in: query
-          description: name (default) or last_scanned (never-scanned repos count as the oldest); ties on name.
+          description: "name (default); last_scanned (never-scanned repos count as the oldest), ties on name; risk: open primary-branch findings by KEV, critical, high, medium, low count, ties on name A→Z when desc." 
           schema: { $ref: "#/components/schemas/RepoSort" }
-        - { name: order, in: query, description: "Default asc for name, desc for last_scanned.", schema: { $ref: "#/components/schemas/SortOrder" } }
+        - { name: order, in: query, description: "Default asc for name, desc for last_scanned and risk.", schema: { $ref: "#/components/schemas/SortOrder" } }
         - { name: cursor, in: query, description: "next_cursor of the previous page, issued for the same sort and order (otherwise 400)", schema: { type: string } }
         - { $ref: "#/components/parameters/Limit" }
       responses:
@@ -284,6 +284,24 @@ paths:
                   items: { type: array, items: { type: string } }
         "404": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
+
+  /repos/{owner}/{name}/review:
+    parameters:
+      - { name: owner, in: path, required: true, schema: { type: string } }
+      - { name: name, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [repos]
+      operationId: getRepoReview
+      summary: The AI agent's security review of the repo (unverified), earlier reviews and what changed since
+      parameters:
+        - { name: limit, in: query, description: "Earlier reviews to return (default 20, max 100)", schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RepoReviewStatus" }
+        "404": { $ref: "#/components/responses/Problem" }
 
   /repos/{owner}/{name}/scan-branch:
     parameters:
@@ -691,7 +709,7 @@ components:
     FindingSort: { type: string, enum: [severity, priority, name, first_seen, repo] }
     FindingGroupSort: { type: string, enum: [severity, priority, repos, advisory] }
     SortOrder: { type: string, enum: [asc, desc] }
-    RepoSort: { type: string, enum: [name, last_scanned] }
+    RepoSort: { type: string, enum: [name, last_scanned, risk] }
     BumpType: { type: string, enum: ["", patch, minor, major, no-fix-available] }
     Origin: { type: string, enum: [config, ui] }
     TargetKind: { type: string, enum: [org, user, repo] }
@@ -828,7 +846,10 @@ components:
             scan_branch: { type: string, description: "Primary branch chosen for this repo; empty = the target's choice" }
             open_by_severity:
               type: object
+              description: Open primary-branch findings by severity (list only)
               additionalProperties: { type: integer }
+            open_kev: { type: integer, description: Open primary-branch findings in CISA KEV (list only) }
+            review: { $ref: "#/components/schemas/RepoReviewBrief" }
 
     RuntimeStatus:
       type: object
@@ -931,6 +952,74 @@ components:
         first_seen: { type: string, format: date-time }
         last_seen: { type: string, format: date-time }
         status: { $ref: "#/components/schemas/FindingStatus" }
+        agent_assessment: { $ref: "#/components/schemas/AssessmentBrief" }
+
+    AssessmentBrief:
+      type: object
+      description: The AI agent's triage that applies to a finding (unverified; repo detail only)
+      required: [decision, score, confidence, evidence, repo_specific, fresh, assessed_at]
+      properties:
+        decision: { type: string, enum: [fix-now, schedule, monitor, not-affected, false-positive] }
+        score: { type: number, minimum: 0, maximum: 100 }
+        confidence: { $ref: "#/components/schemas/Confidence" }
+        rationale: { type: string }
+        evidence: { type: array, items: { type: string } }
+        repo_specific: { type: boolean, description: Decided for this repo only (otherwise for every repo using the package version) }
+        fresh: { type: boolean, description: "false: the finding changed since, or the assessment is over 30 days old" }
+        assessed_at: { type: string, format: date-time }
+
+    Confidence: { type: string, enum: [low, medium, high] }
+    RepoVerdict: { type: string, enum: [ok, watch, action-required] }
+
+    RepoReview:
+      type: object
+      required: [id, head_sha, verdict, score, summary, evidence, confidence, reviewed_by, reviewed_at]
+      properties:
+        id: { type: integer, format: int64 }
+        branch: { type: string }
+        head_sha: { type: string, description: Commit reviewed }
+        base_sha: { type: string, description: Commit of the review this one built on }
+        verdict: { $ref: "#/components/schemas/RepoVerdict" }
+        score: { type: number, minimum: 0, maximum: 100, description: The agent's risk }
+        summary: { type: string, description: Markdown }
+        evidence: { type: array, items: { type: string } }
+        confidence: { $ref: "#/components/schemas/Confidence" }
+        reviewed_by: { type: string }
+        reviewed_at: { type: string, format: date-time }
+
+    RepoReviewBrief:
+      type: object
+      required: [verdict, score, head_sha, current, reviewed_at]
+      properties:
+        verdict: { $ref: "#/components/schemas/RepoVerdict" }
+        score: { type: number }
+        head_sha: { type: string }
+        current: { type: boolean, description: Reviewed at the repo's last scanned head }
+        reviewed_at: { type: string, format: date-time }
+
+    RepoReviewStatus:
+      type: object
+      required: [status, head_sha, history]
+      properties:
+        status:
+          type: string
+          enum: [none, current, outdated]
+          description: "none: never reviewed; current: no finding or direct dependency changed since the latest review; outdated: some did"
+        head_sha: { type: string, description: The repo's last scanned head }
+        latest: { $ref: "#/components/schemas/RepoReview" }
+        history: { type: array, items: { $ref: "#/components/schemas/RepoReview" }, description: Earlier reviews, newest first }
+        delta:
+          type: object
+          description: What changed since the latest review
+          required: [since_sha, head_sha, new_findings, resolved_findings, added_deps, removed_deps]
+          properties:
+            since_sha: { type: string }
+            head_sha: { type: string }
+            new_findings: { type: array, items: { type: string }, description: Finding ids }
+            resolved_findings: { type: array, items: { type: string }, description: Finding ids }
+            added_deps: { type: array, items: { type: string }, description: "Direct dependencies, ecosystem/name@version" }
+            removed_deps: { type: array, items: { type: string } }
+            compare_url: { type: string }
 
     Suppression:
       type: object

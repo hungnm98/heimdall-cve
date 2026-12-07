@@ -93,10 +93,16 @@ Or over HTTP: `bin/heimdall mcp --transport http` serves `http://127.0.0.1:8090/
   severity, CVSS, KEV, malicious flag, EPSS (to 0.1) or fix versions change.
   `get_finding` / `get_findings` show the latest one as `agent_assessment`; it never changes
   a finding's priority or status.
+- Repo reviews: `repo_review_queue` lists repos to review, most at risk first — never
+  reviewed, or reviewed but with new/resolved findings or changed direct dependencies since
+  (a head that moved without such a change is skipped). `get_repo_review_context` returns
+  the previous reviews and only the delta since the latest (plus a GitHub compare URL);
+  `submit_repo_review` records a verdict (`ok`, `watch`, `action-required`), a 0–100 risk
+  score and a summary for the last scanned head, shown on the repo page as unverified.
 - Every tool call is written to the audit log as `mcp:<client name>`. No tool returns secrets.
 - Resources: `heimdall://runs/latest`, `heimdall://config` (redacted). Prompts: the routines
   in [prompts/](prompts) (`daily-scan`, `analyze-library`, `refresh-intel`,
-  `triage-findings`).
+  `triage-findings`, `review-repo`).
 - The inventory, analysis queue, agent writes and `notify_user` use the store's agent
   intelligence (`store.Intel`), implemented by both `postgres` and `memory`. The inventory
   is filled by scans, so run a scan before asking agents to analyze libraries.

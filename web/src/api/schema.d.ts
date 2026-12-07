@@ -197,6 +197,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{name}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                owner: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        /** The AI agent's security review of the repo (unverified), earlier reviews and what changed since */
+        get: operations["getRepoReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{name}/scan-branch": {
         parameters: {
             query?: never;
@@ -548,7 +568,7 @@ export interface components {
         /** @enum {string} */
         SortOrder: "asc" | "desc";
         /** @enum {string} */
-        RepoSort: "name" | "last_scanned";
+        RepoSort: "name" | "last_scanned" | "risk";
         /** @enum {string} */
         BumpType: "" | "patch" | "minor" | "major" | "no-fix-available";
         /** @enum {string} */
@@ -696,9 +716,13 @@ export interface components {
             last_scanned_at?: string | null;
             /** @description Primary branch chosen for this repo; empty = the target's choice */
             scan_branch?: string;
+            /** @description Open primary-branch findings by severity (list only) */
             open_by_severity?: {
                 [key: string]: number;
             };
+            /** @description Open primary-branch findings in CISA KEV (list only) */
+            open_kev?: number;
+            review?: components["schemas"]["RepoReviewBrief"];
         };
         RuntimeStatus: {
             /** @example go */
@@ -811,6 +835,79 @@ export interface components {
             /** Format: date-time */
             last_seen: string;
             status: components["schemas"]["FindingStatus"];
+            agent_assessment?: components["schemas"]["AssessmentBrief"];
+        };
+        /** @description The AI agent's triage that applies to a finding (unverified; repo detail only) */
+        AssessmentBrief: {
+            /** @enum {string} */
+            decision: "fix-now" | "schedule" | "monitor" | "not-affected" | "false-positive";
+            score: number;
+            confidence: components["schemas"]["Confidence"];
+            rationale?: string;
+            evidence: string[];
+            /** @description Decided for this repo only (otherwise for every repo using the package version) */
+            repo_specific: boolean;
+            /** @description false: the finding changed since, or the assessment is over 30 days old */
+            fresh: boolean;
+            /** Format: date-time */
+            assessed_at: string;
+        };
+        /** @enum {string} */
+        Confidence: "low" | "medium" | "high";
+        /** @enum {string} */
+        RepoVerdict: "ok" | "watch" | "action-required";
+        RepoReview: {
+            /** Format: int64 */
+            id: number;
+            branch?: string;
+            /** @description Commit reviewed */
+            head_sha: string;
+            /** @description Commit of the review this one built on */
+            base_sha?: string;
+            verdict: components["schemas"]["RepoVerdict"];
+            /** @description The agent's risk */
+            score: number;
+            /** @description Markdown */
+            summary: string;
+            evidence: string[];
+            confidence: components["schemas"]["Confidence"];
+            reviewed_by: string;
+            /** Format: date-time */
+            reviewed_at: string;
+        };
+        RepoReviewBrief: {
+            verdict: components["schemas"]["RepoVerdict"];
+            score: number;
+            head_sha: string;
+            /** @description Reviewed at the repo's last scanned head */
+            current: boolean;
+            /** Format: date-time */
+            reviewed_at: string;
+        };
+        RepoReviewStatus: {
+            /**
+             * @description none: never reviewed; current: no finding or direct dependency changed since the latest review; outdated: some did
+             * @enum {string}
+             */
+            status: "none" | "current" | "outdated";
+            /** @description The repo's last scanned head */
+            head_sha: string;
+            latest?: components["schemas"]["RepoReview"];
+            /** @description Earlier reviews */
+            history: components["schemas"]["RepoReview"][];
+            /** @description What changed since the latest review */
+            delta?: {
+                since_sha: string;
+                head_sha: string;
+                /** @description Finding ids */
+                new_findings: string[];
+                /** @description Finding ids */
+                resolved_findings: string[];
+                /** @description Direct dependencies, ecosystem/name@version */
+                added_deps: string[];
+                removed_deps: string[];
+                compare_url?: string;
+            };
         };
         Suppression: {
             reason: string;
@@ -1299,9 +1396,9 @@ export interface operations {
                 target_id?: number;
                 /** @description Substring of owner/name */
                 q?: string;
-                /** @description name (default) or last_scanned (never-scanned repos count as the oldest); ties on name. */
+                /** @description name (default); last_scanned (never-scanned repos count as the oldest), ties on name; risk: open primary-branch findings by KEV, critical, high, medium, low count, ties on name A→Z when desc. */
                 sort?: components["schemas"]["RepoSort"];
-                /** @description Default asc for name, desc for last_scanned. */
+                /** @description Default asc for name, desc for last_scanned and risk. */
                 order?: components["schemas"]["SortOrder"];
                 /** @description next_cursor of the previous page, issued for the same sort and order (otherwise 400) */
                 cursor?: string;
@@ -1384,6 +1481,33 @@ export interface operations {
             };
             404: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+        };
+    };
+    getRepoReview: {
+        parameters: {
+            query?: {
+                /** @description Earlier reviews to return (default 20, max 100) */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                owner: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoReviewStatus"];
+                };
+            };
+            404: components["responses"]["Problem"];
         };
     };
     setRepoScanBranch: {

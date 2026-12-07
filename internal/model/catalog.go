@@ -54,9 +54,11 @@ type RepoRecord struct {
 	// ScanBranch is the primary branch chosen for this repo in the web app
 	// ("" = target branch_overrides, else Ref). Missing branches are skipped.
 	ScanBranch string
-	// OpenBySeverity is computed by the service from open findings (stores
-	// do not persist it).
+	// OpenBySeverity and OpenKEV count the open primary-branch findings.
+	// ListRepos fills them (computed, never persisted); other reads leave
+	// them empty.
 	OpenBySeverity map[Severity]int
+	OpenKEV        int
 }
 
 // JobTrigger says what started a job.

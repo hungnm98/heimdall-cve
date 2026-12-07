@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"encoding/base64"
 	"errors"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,15 +17,23 @@ import (
 //	name          full name (the default, ascending)
 //	last_scanned  LastScannedAt, never-scanned repos counting as the oldest,
 //	              then full name, both in the requested order
-//
-// Open finding counts are computed per page by the service, so they cannot
-// be a sort key.
+//	risk          open primary-branch findings: KEV count, then critical,
+//	              high, medium, low counts (default desc: most at risk first),
+//	              then full name in the opposite order (A→Z when desc)
 type RepoSort string
 
 const (
 	RepoSortName        RepoSort = "name"
 	RepoSortLastScanned RepoSort = "last_scanned"
+	RepoSortRisk        RepoSort = "risk"
 )
+
+// RepoRisk is a repo's risk sort key: open KEV, critical, high, medium and
+// low findings of its primary branch.
+func RepoRisk(r model.RepoRecord) [5]int {
+	return [5]int{r.OpenKEV, r.OpenBySeverity[model.SeverityCritical], r.OpenBySeverity[model.SeverityHigh],
+		r.OpenBySeverity[model.SeverityMedium], r.OpenBySeverity[model.SeverityLow]}
+}
 
 // ResolveRepoSort applies the defaults (name asc; last_scanned desc) and
 // validates both values.
@@ -31,9 +41,9 @@ func ResolveRepoSort(sort RepoSort, order SortOrder) (RepoSort, SortOrder, error
 	switch sort {
 	case "":
 		sort = RepoSortName
-	case RepoSortName, RepoSortLastScanned:
+	case RepoSortName, RepoSortLastScanned, RepoSortRisk:
 	default:
-		return "", "", &SortError{Field: "sort", Msg: "must be name or last_scanned"}
+		return "", "", &SortError{Field: "sort", Msg: "must be name, last_scanned or risk"}
 	}
 	switch {
 	case order == "" && sort == RepoSortName:
@@ -51,14 +61,18 @@ type RepoKey struct {
 	Sort    RepoSort
 	Order   SortOrder
 	Scanned *time.Time // last_scanned; nil = never
+	Risk    [5]int     // risk (see RepoRisk)
 	Name    string     // full name
 }
 
 // RepoKeyOf returns r's key in the given (resolved) order.
 func RepoKeyOf(r model.RepoRecord, sort RepoSort, order SortOrder) RepoKey {
 	k := RepoKey{Sort: sort, Order: order, Name: r.FullName()}
-	if sort == RepoSortLastScanned {
+	switch sort {
+	case RepoSortLastScanned:
 		k.Scanned = r.LastScannedAt
+	case RepoSortRisk:
+		k.Risk = RepoRisk(r)
 	}
 	return k
 }
@@ -66,7 +80,11 @@ func RepoKeyOf(r model.RepoRecord, sort RepoSort, order SortOrder) RepoKey {
 // Compare orders two keys of the same sort: < 0 when a is listed before b.
 func (a RepoKey) Compare(b RepoKey) int {
 	c := 0
-	if a.Sort == RepoSortLastScanned {
+	if a.Sort == RepoSortRisk {
+		if c = slices.Compare(a.Risk[:], b.Risk[:]); c == 0 {
+			c = -cmp.Compare(a.Name, b.Name) // names run opposite to risk
+		}
+	} else if a.Sort == RepoSortLastScanned {
 		switch {
 		case a.Scanned == nil && b.Scanned == nil:
 		case a.Scanned == nil:
@@ -96,9 +114,17 @@ func RepoCursor(r model.RepoRecord, f RepoFilter) string {
 	if sort == RepoSortName && order == OrderAsc {
 		return r.FullName()
 	}
-	scanned := ""
-	if sort == RepoSortLastScanned && r.LastScannedAt != nil {
+	scanned := "" // the sort's own key: last scan time or risk counts
+	switch {
+	case sort == RepoSortLastScanned && r.LastScannedAt != nil:
 		scanned = r.LastScannedAt.UTC().Format(time.RFC3339Nano)
+	case sort == RepoSortRisk:
+		risk := RepoRisk(r)
+		parts := make([]string, len(risk))
+		for i, n := range risk {
+			parts[i] = strconv.Itoa(n)
+		}
+		scanned = strings.Join(parts, ",")
 	}
 	return base64.RawURLEncoding.EncodeToString([]byte(strings.Join(
 		[]string{repoCursorVersion, string(sort), string(order), scanned, r.FullName()}, "\x00")))
@@ -131,7 +157,19 @@ func ParseRepoCursor(f RepoFilter) (RepoKey, error) {
 	if parts[1] != string(sort) || parts[2] != string(order) {
 		return RepoKey{}, ErrStaleCursor
 	}
-	if parts[3] != "" {
+	if sort == RepoSortRisk {
+		nums := strings.Split(parts[3], ",")
+		if len(nums) != len(k.Risk) {
+			return RepoKey{}, errors.New("malformed cursor")
+		}
+		for i, n := range nums {
+			v, err := strconv.Atoi(n)
+			if err != nil || v < 0 {
+				return RepoKey{}, errors.New("malformed cursor")
+			}
+			k.Risk[i] = v
+		}
+	} else if parts[3] != "" {
 		t, err := time.Parse(time.RFC3339Nano, parts[3])
 		if err != nil {
 			return RepoKey{}, errors.New("malformed cursor")

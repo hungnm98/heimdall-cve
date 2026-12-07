@@ -114,6 +114,82 @@ type Intel interface {
 	// never assessed, or not dependency findings, are absent.
 	// staleAfter <= 0 means DefaultStaleAfter.
 	LatestAssessments(ctx context.Context, findings []model.Finding, staleAfter time.Duration) (map[string]AssessmentStatus, error)
+
+	// RepoReviewQueue lists repos to review next, most at risk first:
+	// scanned repos never reviewed (only those with open findings unless
+	// includeClean), and reviewed repos whose findings or direct
+	// dependencies changed since. A head that moved without such a change
+	// needs no new review.
+	RepoReviewQueue(ctx context.Context, limit int, includeClean bool) ([]RepoReviewQueueItem, error)
+	// RepoReviewContext is what an agent needs to review a repo: the previous
+	// reviews and, when there is one, only what changed since the latest.
+	RepoReviewContext(ctx context.Context, repo string, historyLimit int) (*RepoReviewContext, error)
+	// SubmitRepoReview validates and stores an agent review of the repo's
+	// last scanned head (HeadSHA must match it). Needs writes enabled.
+	SubmitRepoReview(ctx context.Context, actor Actor, in RepoReviewInput) (*model.RepoReview, error)
+	// LatestRepoReviews returns the newest review per repo, for repos that have one.
+	LatestRepoReviews(ctx context.Context, repos []string) (map[string]model.RepoReview, error)
+}
+
+// RepoReviewInput is an agent's security review of a repo at its last
+// scanned head. Branch, base, findings and dependencies come from Heimdall.
+type RepoReviewInput struct {
+	Repo       string
+	HeadSHA    string // the head the agent reviewed: full SHA or a prefix of 7+ characters
+	Verdict    model.RepoVerdict
+	Score      float64 // 0-100, risk
+	Summary    string  // 20 to 4000 characters
+	Evidence   []string
+	Confidence model.Confidence
+}
+
+// RepoReviewMode says how much of a repo an agent has to look at.
+type RepoReviewMode string
+
+const (
+	ReviewFull  RepoReviewMode = "full"  // never reviewed: look at everything
+	ReviewDelta RepoReviewMode = "delta" // reviewed before: look at Delta only
+	ReviewFresh RepoReviewMode = "fresh" // nothing changed since the latest review
+)
+
+// RepoDelta is what changed in a repo since a review.
+type RepoDelta struct {
+	SinceSHA         string          // the reviewed head
+	HeadSHA          string          // the current head
+	NewFindings      []model.Finding // open now and not when reviewed, worst first
+	ResolvedFindings []string        // IDs open when reviewed and no longer open
+	AddedDeps        []string        // direct dependencies ("ecosystem/name@version")
+	RemovedDeps      []string
+	CompareURL       string // code diff of SinceSHA..HeadSHA on the forge, when known
+}
+
+// Empty reports a delta with no finding or dependency change.
+func (d RepoDelta) Empty() bool {
+	return len(d.NewFindings) == 0 && len(d.ResolvedFindings) == 0 && len(d.AddedDeps) == 0 && len(d.RemovedDeps) == 0
+}
+
+// RepoReviewContext is a repo as an agent should review it.
+type RepoReviewContext struct {
+	Repo    model.RepoRecord
+	Mode    RepoReviewMode
+	Latest  *model.RepoReview  // nil when never reviewed
+	History []model.RepoReview // reviews before Latest, newest first
+	Delta   *RepoDelta         // since Latest; nil when never reviewed
+	// Full review only: the open primary-branch findings (worst first,
+	// capped) and the number of direct dependencies.
+	OpenFindings []model.Finding
+	OpenTotal    int
+	DirectDeps   int
+}
+
+// RepoReviewQueueItem is a repo an agent should review next.
+type RepoReviewQueueItem struct {
+	Repo   model.RepoRecord // with its open counts
+	Latest *model.RepoReview
+	Mode   RepoReviewMode // full or delta
+	// Delta sizes (Mode delta).
+	NewFindings, ResolvedFindings, DepChanges int
+	Reason                                    string
 }
 
 // MessageInput is a notification an agent sends to the team.

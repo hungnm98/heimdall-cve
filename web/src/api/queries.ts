@@ -39,6 +39,7 @@ export const keys = {
   repoList: (q: ReposListQuery) => ["repos", "list", q] as const,
   repo: (owner: string, name: string, branch = "") => ["repos", "detail", owner, name, branch] as const,
   repoBranches: (owner: string, name: string, q: string) => ["repos", "branches", owner, name, q] as const,
+  repoReview: (owner: string, name: string) => ["repos", "review", owner, name] as const,
   findings: ["findings"] as const,
   findingList: (q: FindingsQuery) => ["findings", "list", q] as const,
   finding: (id: string) => ["findings", "detail", id] as const,
@@ -96,6 +97,13 @@ export const repoQuery = (owner: string, name: string, branch = "") =>
     queryKey: keys.repo(owner, name, branch),
     queryFn: () =>
       unwrap(api.GET("/repos/{owner}/{name}", { params: { path: { owner, name }, query: branch ? { branch } : {} } })),
+  });
+
+/** The AI agent's latest review of a repo, earlier ones and what changed since. */
+export const repoReviewQuery = (owner: string, name: string) =>
+  queryOptions({
+    queryKey: keys.repoReview(owner, name),
+    queryFn: () => unwrap(api.GET("/repos/{owner}/{name}/review", { params: { path: { owner, name }, query: { limit: 10 } } })),
   });
 
 /** Live branch listing of a repo on its VCS host, filtered by substring. */

@@ -4,7 +4,7 @@ import { Lock, Play, Search } from "lucide-react";
 import * as React from "react";
 import { reposQuery, targetsQuery } from "@/api/queries";
 import type { RepoSort } from "@/api/types";
-import { SeverityCounts } from "@/components/badges";
+import { KevBadge, RepoVerdictBadge, SeverityCounts } from "@/components/badges";
 import { EmptyState, ErrorState, LoadMore, PageHeader, RelativeTime, TableSkeleton } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,8 @@ import { useScan } from "@/features/jobs/use-scan";
 
 const route = getRouteApi("/repos");
 
-const DEFAULT_REPO_SORT: SortState<RepoSort> = { key: "name", order: "asc" };
+// Most at risk first: the repos to look at come before the clean ones.
+const DEFAULT_REPO_SORT: SortState<RepoSort> = { key: "risk", order: "desc" };
 
 export function ReposPage() {
   const { q: search, sort, order } = route.useSearch();
@@ -28,9 +29,10 @@ export function ReposPage() {
     return () => clearTimeout(t);
   }, [text, search, navigate]);
 
-  // Sorted on the server: the list is paginated (open counts are per page, so not sortable).
-  const q = useInfiniteQuery(reposQuery({ q: search, sort, order }));
-  const repoSort: SortState<RepoSort> = { key: sort ?? "name", order: order ?? (sort === "last_scanned" ? "desc" : "asc") };
+  // Sorted on the server (the list is paginated).
+  const sortKey = sort ?? DEFAULT_REPO_SORT.key;
+  const q = useInfiniteQuery(reposQuery({ q: search, sort: sortKey, order }));
+  const repoSort: SortState<RepoSort> = { key: sortKey, order: order ?? (sortKey === "name" ? "asc" : "desc") };
   const onSort = (s: SortState<RepoSort>) => {
     const isDefault = s.key === DEFAULT_REPO_SORT.key && s.order === DEFAULT_REPO_SORT.order;
     void navigate({ search: (p) => ({ ...p, sort: isDefault ? undefined : s.key, order: isDefault ? undefined : s.order }), replace: true });
@@ -77,7 +79,10 @@ export function ReposPage() {
                 <SortableTH sortKey="name" first="asc" sort={repoSort} onSort={onSort}>
                   Repository
                 </SortableTH>
-                <TH>Open findings</TH>
+                <SortableTH sortKey="risk" first="desc" sort={repoSort} onSort={onSort}>
+                  Open findings
+                </SortableTH>
+                <TH className="hidden lg:table-cell">AI review</TH>
                 <TH className="hidden md:table-cell">Target</TH>
                 <TH className="hidden sm:table-cell">Branch</TH>
                 <SortableTH sortKey="last_scanned" first="desc" sort={repoSort} onSort={onSort}>
@@ -99,7 +104,32 @@ export function ReposPage() {
                     {r.archived ? <span className="ml-1 text-xs text-muted-foreground">(archived)</span> : null}
                   </TD>
                   <TD>
-                    <SeverityCounts counts={r.open_by_severity} />
+                    <span className="inline-flex flex-wrap items-center gap-1">
+                      {r.open_kev ? (
+                        <span title={`${r.open_kev} open finding(s) in CISA KEV`}>
+                          <KevBadge />
+                          {r.open_kev > 1 ? <span className="ml-0.5 text-xs tabular-nums">×{r.open_kev}</span> : null}
+                        </span>
+                      ) : null}
+                      <SeverityCounts counts={r.open_by_severity} />
+                    </span>
+                  </TD>
+                  <TD className="hidden lg:table-cell">
+                    {r.review ? (
+                      <span className="inline-flex flex-wrap items-center gap-1">
+                        <RepoVerdictBadge
+                          verdict={r.review.verdict}
+                          title={`AI agent review — unverified. Risk ${Math.round(r.review.score)}/100, commit ${r.review.head_sha.slice(0, 10)}`}
+                        />
+                        {r.review.current ? null : (
+                          <span className="text-xs text-muted-foreground" title="Reviewed at an older commit; the repo page says whether anything relevant changed">
+                            older commit
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    )}
                   </TD>
                   <TD className="hidden whitespace-nowrap text-muted-foreground md:table-cell">{labelOf(r.target_id)}</TD>
                   <TD className="hidden sm:table-cell">

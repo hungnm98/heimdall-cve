@@ -12,6 +12,7 @@ import { ArrowRight, GitBranch } from "lucide-react";
 import * as React from "react";
 import type { Finding, FindingSort } from "@/api/types";
 import {
+  AssessmentBadge,
   BumpBadge,
   FindingStatusBadge,
   KevBadge,
@@ -61,7 +62,7 @@ function PriorityScore({ finding: f }: { finding: Finding }) {
   );
 }
 
-function columns(showRepo: boolean): ColumnDef<Finding>[] {
+function columns(showRepo: boolean, showAgent: boolean): ColumnDef<Finding>[] {
   const cols: ColumnDef<Finding>[] = [
     {
       id: "severity",
@@ -155,6 +156,21 @@ function columns(showRepo: boolean): ColumnDef<Finding>[] {
       },
     },
     { id: "status", header: "Status", enableSorting: false, cell: ({ row }) => <FindingStatusBadge status={row.original.status} /> },
+    ...(showAgent
+      ? [
+          {
+            id: "agent",
+            header: "AI triage",
+            enableSorting: false,
+            cell: ({ row }) =>
+              row.original.agent_assessment ? (
+                <AssessmentBadge assessment={row.original.agent_assessment} />
+              ) : (
+                <span className="text-xs text-muted-foreground">—</span>
+              ),
+          } satisfies ColumnDef<Finding>,
+        ]
+      : []),
     {
       id: "first_seen",
       header: "First seen",
@@ -195,7 +211,9 @@ export function FindingsTable({
   onSortChange?: (s: FindingSortState) => void;
   initialSort?: FindingSortState;
 }) {
-  const cols = React.useMemo(() => columns(showRepo), [showRepo]);
+  // The AI triage column only appears where the API sends assessments (repo detail).
+  const showAgent = findings.some((f) => f.agent_assessment);
+  const cols = React.useMemo(() => columns(showRepo, showAgent), [showRepo, showAgent]);
   const [localSort, setLocalSort] = React.useState(initialSort);
   const manual = onSortChange !== undefined;
   const sort = manual ? controlledSort : localSort;

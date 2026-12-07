@@ -45,6 +45,14 @@ type Intel interface {
 	// AssessmentHistory returns every assessment that applies to k (as in
 	// LatestAssessments), newest first.
 	AssessmentHistory(ctx context.Context, k model.AssessmentKey, limit int) ([]model.FindingAssessment, error)
+
+	// SaveRepoReview appends a repo review (history is kept) and sets its ID.
+	SaveRepoReview(ctx context.Context, r *model.RepoReview) error
+	// RepoReviews returns the reviews of one repo, newest first.
+	RepoReviews(ctx context.Context, repo string, limit int) ([]model.RepoReview, error)
+	// LatestRepoReviews returns the newest review of each of repos that has
+	// one (nil repos = every repo), ordered by repo.
+	LatestRepoReviews(ctx context.Context, repos []string) ([]model.RepoReview, error)
 }
 
 // InventoryFilter selects inventory items. Zero fields do not filter.

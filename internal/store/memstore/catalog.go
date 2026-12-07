@@ -338,12 +338,37 @@ func (s *Store) ListRepos(_ context.Context, f store.RepoFilter) ([]model.RepoRe
 		}
 		cur = &k
 	}
+	s.mu.Lock() // findings, for the open counts; s.mu before c.mu as elsewhere
+	defer s.mu.Unlock()
 	c := &s.cat
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.init()
+	type counts struct {
+		sev map[model.Severity]int
+		kev int
+	}
+	open := map[string]*counts{}
+	for _, fd := range s.findings {
+		if fd.Status != model.StatusOpen || fd.Branch != "" {
+			continue
+		}
+		n := open[fd.Repo]
+		if n == nil {
+			n = &counts{sev: map[model.Severity]int{}}
+			open[fd.Repo] = n
+		}
+		n.sev[fd.Severity]++
+		if fd.InKEV {
+			n.kev++
+		}
+	}
 	var out []model.RepoRecord
 	for name, r := range c.repos {
+		r.OpenBySeverity, r.OpenKEV = map[model.Severity]int{}, 0
+		if n := open[name]; n != nil {
+			r.OpenBySeverity, r.OpenKEV = n.sev, n.kev
+		}
 		if (f.TargetID == 0 || r.TargetID == f.TargetID) &&
 			(f.Query == "" || strings.Contains(strings.ToLower(name), strings.ToLower(f.Query))) &&
 			(cur == nil || store.RepoKeyOf(r, sortKey, order).Compare(*cur) > 0) {

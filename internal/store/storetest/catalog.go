@@ -34,6 +34,7 @@ func RunCatalog(t *testing.T, newStore func(t *testing.T) store.Store) {
 	t.Run("Secrets", func(t *testing.T) { testSecrets(t, open(t)) })
 	t.Run("Targets", func(t *testing.T) { testTargets(t, open(t)) })
 	t.Run("Repos", func(t *testing.T) { testRepos(t, open(t)) })
+	t.Run("RepoRisk", func(t *testing.T) { testRepoRisk(t, open(t)) })
 	t.Run("Jobs", func(t *testing.T) { testJobs(t, open(t)) })
 	t.Run("JobsConcurrentCreate", func(t *testing.T) { testJobsConcurrent(t, open(t)) })
 	t.Run("Audit", func(t *testing.T) { testAudit(t, open(t)) })
@@ -354,6 +355,87 @@ func testRepos(t *testing.T, c store.Catalog) {
 	must(t, c.DeleteTarget(ctx, t2.ID))
 	_, err = c.GetRepo(ctx, "other/lib")
 	wantErr(t, "repos of a deleted target", err, store.ErrNotFound)
+}
+
+// testRepoRisk pins ListRepos' open counts (primary branch only) and the
+// risk order: KEV, critical, high, medium, low counts desc, then name asc.
+func testRepoRisk(t *testing.T, c store.Catalog) {
+	ctx := context.Background()
+	s, ok := c.(store.Store)
+	if !ok {
+		t.Fatalf("%T does not implement store.Store", c)
+	}
+	must(t, c.SaveAuthProfile(ctx, profile("pat")))
+	tg := target("acme", "pat")
+	must(t, c.SaveTarget(ctx, tg))
+	at := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	var rs []model.Repo
+	for _, n := range []string{"aaa", "api", "web", "worker", "zzz"} {
+		rs = append(rs, model.Repo{Provider: "github", Host: "github.com", Owner: "acme", Name: n, DefaultBranch: "main", Ref: "main"})
+	}
+	must(t, c.UpsertRepos(ctx, tg.ID, rs, at))
+	kev := F("acme/web", "a", "1.0.0", "GHSA-kev", model.SeverityHigh)
+	kev.InKEV = true
+	fixed := F("acme/zzz", "z", "1.0.0", "GHSA-fixed", model.SeverityCritical)
+	record(t, s, []string{"acme/zzz"}, at, fixed)
+	record(t, s, []string{"acme/api", "acme/api@dev", "acme/web", "acme/worker", "acme/zzz"}, at.Add(time.Hour),
+		kev,
+		F("acme/api", "b", "1.0.0", "GHSA-c1", model.SeverityCritical),
+		F("acme/api", "c", "1.0.0", "GHSA-c2", model.SeverityCritical),
+		onBranch(F("acme/api", "d", "1.0.0", "GHSA-c3", model.SeverityCritical), "dev"), // not the primary branch
+		F("acme/worker", "e", "1.0.0", "GHSA-c4", model.SeverityCritical),
+		F("acme/worker", "f", "1.0.0", "GHSA-h1", model.SeverityHigh),
+		F("acme/worker", "g", "1.0.0", "GHSA-l1", model.SeverityLow),
+	) // acme/zzz's finding is now fixed
+
+	all, err := c.ListRepos(ctx, store.RepoFilter{Sort: store.RepoSortRisk})
+	must(t, err)
+	byName := map[string]model.RepoRecord{}
+	for _, r := range all {
+		byName[r.FullName()] = r
+	}
+	if r := byName["acme/web"]; r.OpenKEV != 1 || r.OpenBySeverity[model.SeverityHigh] != 1 {
+		t.Fatalf("acme/web counts: kev %d, %v", r.OpenKEV, r.OpenBySeverity)
+	}
+	if r := byName["acme/api"]; r.OpenKEV != 0 || r.OpenBySeverity[model.SeverityCritical] != 2 {
+		t.Fatalf("acme/api counts (dev branch excluded): %v", r.OpenBySeverity)
+	}
+	if r := byName["acme/zzz"]; len(r.OpenBySeverity) != 0 || r.OpenKEV != 0 {
+		t.Fatalf("acme/zzz counts (fixed only): %v", r.OpenBySeverity)
+	}
+	if l, _ := c.ListRepos(ctx, store.RepoFilter{}); len(l) == 0 || l[1].OpenBySeverity[model.SeverityCritical] != 2 {
+		t.Fatalf("name order must fill counts too: %+v", l)
+	}
+	for _, tc := range []struct {
+		order store.SortOrder
+		want  string
+	}{
+		{"", "acme/web acme/api acme/worker acme/aaa acme/zzz"},
+		{store.OrderAsc, "acme/zzz acme/aaa acme/worker acme/api acme/web"},
+	} {
+		f := store.RepoFilter{Sort: store.RepoSortRisk, Order: tc.order}
+		all, err := c.ListRepos(ctx, f)
+		must(t, err)
+		var paged []model.RepoRecord
+		for i := 0; i < 10; i++ {
+			f.Limit = 1
+			page, err := c.ListRepos(ctx, f)
+			must(t, err)
+			if len(page) == 0 {
+				break
+			}
+			paged = append(paged, page...)
+			f.After = store.RepoCursor(page[0], f)
+		}
+		if got := strings.Join(repoNames(all), " "); got != tc.want {
+			t.Fatalf("risk %s: %s, want %s", tc.order, got, tc.want)
+		}
+		if got := strings.Join(repoNames(paged), " "); got != tc.want {
+			t.Fatalf("risk %s paged: %s, want %s", tc.order, got, tc.want)
+		}
+	}
+	_, err = c.ListRepos(ctx, store.RepoFilter{Sort: store.RepoSortRisk, After: "acme/api"})
+	wantErr(t, "name cursor with risk sort", err, store.ErrStaleCursor)
 }
 
 func repoNames(rs []model.RepoRecord) []string {

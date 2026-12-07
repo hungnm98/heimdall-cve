@@ -365,6 +365,36 @@ func TestOpenAPIContract(t *testing.T) {
 	}
 	c.expect(404, "GET", "/api/v1/repos/acme/none", nil)
 
+	// agent review and assessments on the repo pages
+	if rv := c.expect(200, "GET", "/api/v1/repos/acme/api/review", nil); rv["status"] != "none" || rv["latest"] != nil {
+		t.Fatalf("review before any: %v", rv)
+	}
+	c.expect(404, "GET", "/api/v1/repos/acme/none/review", nil)
+	if err := f.st.MarkRepoScanned(ctx, "acme/api", "main", "abc1234567", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.SaveRepoReview(ctx, &model.RepoReview{Repo: "acme/api", Branch: "main", HeadSHA: "abc1234567", Verdict: model.RepoVerdictWatch,
+		Score: 40, Summary: "x/net is in KEV: upgrade", Confidence: model.ConfidenceHigh, Findings: []string{findingID}, ReviewedBy: "mcp:agent", ReviewedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	rv := c.expect(200, "GET", "/api/v1/repos/acme/api/review?limit=5", nil)
+	if rv["status"] != "outdated" || rv["latest"].(map[string]any)["verdict"] != "watch" || len(rv["delta"].(map[string]any)["new_findings"].([]any)) != 1 {
+		t.Fatalf("review: %v", rv) // the runtime finding was not seen by the review
+	}
+	if rl := c.expect(200, "GET", "/api/v1/repos?sort=risk", nil); rl["items"].([]any)[0].(map[string]any)["review"].(map[string]any)["current"] != true {
+		t.Fatalf("list review: %v", rl)
+	}
+	if err := f.st.SaveAssessment(ctx, &model.FindingAssessment{AdvisoryID: "GO-2024-0001", Ecosystem: model.EcosystemGo, Package: "golang.org/x/net",
+		Version: "v0.1.0", Decision: model.DecisionFixNow, Score: 90, Rationale: "exploited in the wild", Confidence: model.ConfidenceHigh,
+		AssessedBy: "mcp:agent", AssessedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range c.expect(200, "GET", "/api/v1/repos/acme/api", nil)["findings"].([]any) {
+		x := x.(map[string]any)
+		if a, has := x["agent_assessment"].(map[string]any); has != (x["id"] == findingID) || (has && a["decision"] != "fix-now") {
+			t.Fatalf("repo detail assessments: %v", x)
+		}
+	}
 	br := c.expect(200, "GET", "/api/v1/repos/acme/api/branches?q=uat&limit=1", nil)
 	if items := br["items"].([]any); len(items) != 1 || items[0] != "UAT/1.1.11" {
 		t.Fatalf("branch search: %v", br)

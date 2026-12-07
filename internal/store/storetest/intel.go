@@ -35,6 +35,7 @@ func RunIntel(t *testing.T, newStore func(t *testing.T) store.Store) {
 	t.Run("AgentAdvisories", func(t *testing.T) { testAgentAdvisories(t, open(t)) })
 	t.Run("Analyses", func(t *testing.T) { testAnalyses(t, open(t)) })
 	t.Run("Assessments", func(t *testing.T) { testAssessments(t, open(t)) })
+	t.Run("RepoReviews", func(t *testing.T) { testRepoReviews(t, open(t)) })
 	t.Run("Concurrent", func(t *testing.T) { testIntelConcurrent(t, open(t)) })
 }
 
@@ -669,5 +670,55 @@ func testIntelConcurrent(t *testing.T, in store.Intel) {
 	}
 	if total != analyses {
 		t.Fatalf("history holds %d analyses, want %d", total, analyses)
+	}
+}
+
+func testRepoReviews(t *testing.T, in store.Intel) {
+	ctx := context.Background()
+	at := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
+	rv := func(repo, sha string, verdict model.RepoVerdict, h int) *model.RepoReview {
+		return &model.RepoReview{Repo: repo, Branch: "main", HeadSHA: sha, Verdict: verdict, Score: 40, Summary: "summary of " + sha,
+			Evidence: []string{"https://example.com/" + sha}, Confidence: model.ConfidenceMedium,
+			Findings: []string{"f1", "f2"}, Deps: []string{"go/a@v1"}, ReviewedBy: "agent", ReviewedAt: at.Add(time.Duration(h) * time.Hour)}
+	}
+	if l, err := in.LatestRepoReviews(ctx, nil); err != nil || len(l) != 0 {
+		t.Fatalf("empty LatestRepoReviews = %v, %v", l, err)
+	}
+	a1 := rv("acme/api", "sha1", model.RepoVerdictWatch, 0)
+	if err := in.SaveRepoReview(ctx, a1); err != nil || a1.ID == 0 {
+		t.Fatalf("SaveRepoReview: id %d, %v", a1.ID, err)
+	}
+	a2 := rv("acme/api", "sha2", model.RepoVerdictOK, 1)
+	a2.BaseSHA, a2.Findings, a2.Evidence = "sha1", nil, nil
+	w1 := rv("acme/web", "w1", model.RepoVerdictActionRequired, 2)
+	for _, r := range []*model.RepoReview{a2, w1} {
+		if err := in.SaveRepoReview(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h, err := in.RepoReviews(ctx, "acme/api", 0)
+	if err != nil || len(h) != 2 || h[0].ID != a2.ID || h[1].ID != a1.ID {
+		t.Fatalf("RepoReviews = %+v, %v", h, err)
+	}
+	got := h[1]
+	got.ReviewedAt = got.ReviewedAt.UTC()
+	if !reflect.DeepEqual(got, *a1) {
+		t.Fatalf("round trip:\n got %+v\nwant %+v", got, *a1)
+	}
+	if h[0].BaseSHA != "sha1" || len(h[0].Findings) != 0 || len(h[0].Evidence) != 0 {
+		t.Fatalf("empty slices / base: %+v", h[0])
+	}
+	if l, _ := in.RepoReviews(ctx, "acme/api", 1); len(l) != 1 || l[0].HeadSHA != "sha2" {
+		t.Fatalf("RepoReviews limit 1 = %+v", l)
+	}
+	latest, err := in.LatestRepoReviews(ctx, []string{"acme/api", "acme/web", "no/such"})
+	if err != nil || len(latest) != 2 || latest[0].HeadSHA != "sha2" || latest[1].HeadSHA != "w1" {
+		t.Fatalf("LatestRepoReviews = %+v, %v", latest, err)
+	}
+	if l, _ := in.LatestRepoReviews(ctx, nil); len(l) != 2 {
+		t.Fatalf("LatestRepoReviews(nil) = %+v", l)
+	}
+	if l, _ := in.LatestRepoReviews(ctx, []string{}); len(l) != 0 {
+		t.Fatalf("LatestRepoReviews(empty) = %+v", l)
 	}
 }
