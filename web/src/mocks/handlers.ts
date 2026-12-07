@@ -1,5 +1,6 @@
 import { http, HttpResponse, type JsonBodyType } from "msw";
 import type { AuthProfileInput, LoginInput, MCPTokenInput, FindingGroup, FindingGroupSort, FindingSort, FindingStatus, JobRequest, JobStatus, RepoRecord, Severity, TargetInput } from "@/api/types";
+import { channelHandlers } from "./channels";
 import { db, MockProblem, mockConfig, SEV_RANK, sortFindingsBy } from "./db";
 
 /** Matches /api/v1 under any origin or path prefix. */
@@ -450,6 +451,7 @@ export const handlers = [
     }, 204),
   ),
   http.get(p("/audit"), ({ request }) => handle(() => page(db.audit, new URL(request.url)))),
+  ...channelHandlers,
 ];
 
 export { db, mockConfig };

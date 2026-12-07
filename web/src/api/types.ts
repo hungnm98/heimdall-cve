@@ -52,6 +52,9 @@ export type DashboardSummary = S["DashboardSummary"];
 export type SourceStatus = S["SourceStatus"];
 export type NotifierStatus = S["NotifierStatus"];
 export type AuditEntry = S["AuditEntry"];
+export type EventType = S["EventType"];
+export type NotificationChannel = S["NotificationChannel"];
+export type NotificationChannelInput = S["NotificationChannelInput"];
 
 export type FindingsQuery = NonNullable<operations["listFindings"]["parameters"]["query"]>;
 export type FindingGroupsQuery = NonNullable<operations["listFindingGroups"]["parameters"]["query"]>;

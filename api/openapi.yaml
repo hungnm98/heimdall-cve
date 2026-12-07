@@ -28,6 +28,7 @@ tags:
   - name: system
   - name: session
   - name: mcp-tokens
+  - name: notification-channels
 
 paths:
   /session:
@@ -766,6 +767,81 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
 
+  /notification-channels:
+    get:
+      tags: [notification-channels]
+      summary: Notification channels managed in the UI (config-file notifiers are under /notifiers)
+      operationId: listNotificationChannels
+      responses:
+        "200":
+          description: OK (by name)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/NotificationChannel" } }
+    post:
+      tags: [notification-channels]
+      operationId: createNotificationChannel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationChannelInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationChannel" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+
+  /notification-channels/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/IntID" }
+    patch:
+      tags: [notification-channels]
+      summary: Update a channel; omit `webhook_url` to keep the current one
+      operationId: updateNotificationChannel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationChannelInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationChannel" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [notification-channels]
+      summary: Delete a channel and its encrypted webhook URL
+      operationId: deleteNotificationChannel
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /notification-channels/{id}/test:
+    parameters:
+      - { $ref: "#/components/parameters/IntID" }
+    post:
+      tags: [notification-channels]
+      summary: Send a test message (even when the channel is disabled)
+      operationId: testNotificationChannel
+      responses:
+        "204": { description: Test message sent }
+        "404": { $ref: "#/components/responses/Problem" }
+        "502": { $ref: "#/components/responses/Problem" }
+
 components:
   parameters:
     IntID: { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -842,6 +918,41 @@ components:
         status: { $ref: "#/components/schemas/MCPTokenStatus" }
 
     MCPTokenStatus: { type: string, enum: [active, expired, revoked] }
+
+    EventType:
+      type: string
+      enum: [scan.summary, finding.new, finding.sla_breached, runtime.eol_soon, agent.message]
+
+    NotificationChannelType: { type: string, enum: [slack-webhook] }
+
+    NotificationChannelInput:
+      type: object
+      required: [name, type, enabled]
+      properties:
+        name: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", description: unique across UI channels and config-file notifiers }
+        type: { $ref: "#/components/schemas/NotificationChannelType" }
+        webhook_url:
+          type: string
+          writeOnly: true
+          description: "Slack Incoming Webhook URL (https://hooks.slack.com/...). Required on create; omit on update to keep it. Stored encrypted, never returned."
+        channel_label: { type: string, maxLength: 80, description: "display only, e.g. #security" }
+        events: { type: array, items: { $ref: "#/components/schemas/EventType" }, description: empty = every event }
+        enabled: { type: boolean }
+
+    NotificationChannel:
+      type: object
+      required: [id, name, type, channel_label, events, enabled, webhook_fingerprint, created_by, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        type: { $ref: "#/components/schemas/NotificationChannelType" }
+        channel_label: { type: string }
+        events: { type: array, items: { $ref: "#/components/schemas/EventType" }, description: empty = every event }
+        enabled: { type: boolean }
+        webhook_fingerprint: { type: string, description: fingerprint of the webhook URL, to tell two apart }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
 
     MCPTokenCreated:
       allOf:

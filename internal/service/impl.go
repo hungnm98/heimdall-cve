@@ -68,6 +68,7 @@ func New(d Deps) *Services {
 		Jobs:         &jobsSvc{b},
 		System:       &systemSvc{b},
 		MCPTokens:    newMCPTokens(b),
+		Channels:     newChannels(b),
 	}
 }
 

@@ -28,6 +28,7 @@ type catalog struct {
 	audit    []model.AuditEntry
 	suppr    map[string]model.Suppression
 	tokens   map[int64]model.MCPToken
+	channels map[int64]model.NotificationChannel
 	now      func() time.Time
 }
 
@@ -40,6 +41,7 @@ func (c *catalog) init() {
 		c.jobs = map[int64]model.Job{}
 		c.suppr = map[string]model.Suppression{}
 		c.tokens = map[int64]model.MCPToken{}
+		c.channels = map[int64]model.NotificationChannel{}
 		c.now = time.Now
 	}
 }

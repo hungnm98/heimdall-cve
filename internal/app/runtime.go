@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/hungnm98/heimdall-cve/internal/core"
 	"github.com/hungnm98/heimdall-cve/internal/jobs"
 	"github.com/hungnm98/heimdall-cve/internal/model"
+	"github.com/hungnm98/heimdall-cve/internal/notify"
 	"github.com/hungnm98/heimdall-cve/internal/secret"
 	"github.com/hungnm98/heimdall-cve/internal/service"
 	"github.com/hungnm98/heimdall-cve/internal/store"
@@ -24,12 +26,31 @@ func (a *App) Pipeline(cat store.Catalog, providerFor func(context.Context, mode
 		Store: a.Store, Catalog: cat, ProviderFor: providerFor,
 		Ecosystems: a.Ecosystems, Detectors: a.Detectors,
 		VulnSources: a.VulnSources, RuntimeSources: a.RuntimeSources, Enrichers: a.Enrichers,
-		Notifiers: a.Notifiers, Reporters: a.Reporters,
+		Notifiers: a.notifiers(cat), Reporters: a.Reporters,
 		Policy: cfg.Policy, SkipPaths: cfg.SkipPaths, Concurrency: cfg.Concurrency.Repos,
 		ReportDir: cfg.Report.Dir, UIBaseURL: strings.TrimSuffix(cfg.Server.PublicURL, "/"),
 		SnapshotSalt: snapshotSalt(cfg), PruneAfter: cfg.Workspace.PruneAfter,
 		Logger: a.Logger, Now: time.Now,
 	}
+}
+
+// notifiers is the config notifiers plus, when the catalog and the master
+// key are available, the notifier of the channels managed in the web UI.
+func (a *App) notifiers(cat store.Catalog) []notify.Notifier {
+	if cat == nil {
+		return a.Notifiers
+	}
+	keys, err := a.MasterKeys()
+	if err != nil {
+		a.Logger.Warn("notification channels disabled", "err", err)
+		return a.Notifiers
+	}
+	if keys == nil {
+		return a.Notifiers
+	}
+	deps := a.Deps
+	deps.Secrets = secret.Chain{Store: service.NewSecretResolver(cat, keys)}
+	return append(slices.Clone(a.Notifiers), service.NewChannelNotifier(cat, deps, a.Config.Server.PublicURL))
 }
 
 // snapshotSalt captures the config that shapes parse results (private
@@ -79,7 +100,7 @@ func (a *App) NewWebRuntime(ctx context.Context) (*WebRuntime, error) {
 	deps := service.Deps{
 		Config: cfg, Store: a.Store, Catalog: cat, Jobs: backend, Scanner: scanner,
 		Keys: keys, Secrets: a.Deps.Secrets, ProviderFor: providerFor,
-		Notifiers: a.Notifiers, SourceKinds: a.SourceKinds(),
+		Notifiers: scanner.Notifiers, SourceKinds: a.SourceKinds(),
 		Logger: a.Logger, Now: time.Now,
 	}
 	if err := service.SyncConfig(ctx, deps); err != nil {

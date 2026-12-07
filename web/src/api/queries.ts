@@ -10,6 +10,7 @@ import type {
   FindingGroupsQuery,
   LoginInput,
   MCPTokenInput,
+  NotificationChannelInput,
   FindingsQuery,
   JobStatus,
   RepoSort,
@@ -58,6 +59,7 @@ export const keys = {
   audit: ["audit"] as const,
   session: ["session"] as const,
   mcpTokens: ["mcp-tokens"] as const,
+  channels: ["notification-channels"] as const,
 };
 
 const nextCursor = (last: { next_cursor?: string }) => last.next_cursor || undefined;
@@ -375,5 +377,36 @@ export function useDeleteMCPToken() {
   return useMutation({
     mutationFn: (id: number) => unwrap(api.DELETE("/mcp-tokens/{id}", { params: { path: { id } } })),
     onSuccess: () => void qc.invalidateQueries({ queryKey: keys.mcpTokens }),
+  });
+}
+
+// ---- notification channels (Slack webhooks managed in the UI) ----
+
+export const channelsQuery = () =>
+  queryOptions({ queryKey: keys.channels, queryFn: () => unwrap(api.GET("/notification-channels")) });
+
+/** Creates a channel, or updates it when `id` is set (omit `webhook_url` to keep the current one). */
+export function useSaveChannel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id?: number; body: NotificationChannelInput }) =>
+      id === undefined
+        ? unwrap(api.POST("/notification-channels", { body }))
+        : unwrap(api.PATCH("/notification-channels/{id}", { params: { path: { id } }, body })),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.channels }),
+  });
+}
+
+export function useDeleteChannel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => unwrap(api.DELETE("/notification-channels/{id}", { params: { path: { id } } })),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.channels }),
+  });
+}
+
+export function useTestChannel() {
+  return useMutation({
+    mutationFn: (id: number) => unwrap(api.POST("/notification-channels/{id}/test", { params: { path: { id } } })),
   });
 }

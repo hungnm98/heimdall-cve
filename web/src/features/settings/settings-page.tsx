@@ -8,6 +8,7 @@ import { auditQuery, metaQuery, notifiersQuery, sourcesQuery, useTestNotifier } 
 import type { NotifierStatus, SourceStatus } from "@/api/types";
 import { HealthBadge } from "@/components/badges";
 import { MCPTokens } from "@/features/mcp-tokens/mcp-tokens";
+import { NotificationChannels } from "@/features/notification-channels/notification-channels";
 import { EmptyState, ErrorState, KV, LoadMore, PageHeader, RelativeTime, TableSkeleton } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -92,7 +93,7 @@ function Notifiers() {
     return <EmptyState title="No notifiers" description="Add a Slack or webhook notifier in the config file to get alerts about new findings." />;
   return (
     <Table>
-      <caption className="sr-only">Notifiers</caption>
+      <caption className="sr-only">Notifiers defined in the config file</caption>
       <THead>
         <tr>
           <SortableTH sortKey="name" sort={sort} onSort={setSort}>
@@ -224,7 +225,18 @@ export function SettingsPage() {
           <Sources />
         </TabsContent>
         <TabsContent value="notifiers">
-          <Notifiers />
+          <div className="grid gap-8">
+            <NotificationChannels />
+            <section aria-labelledby="config-notifiers-heading" className="grid gap-3">
+              <div>
+                <h2 id="config-notifiers-heading" className="text-base font-semibold">
+                  Defined in the config file
+                </h2>
+                <p className="text-sm text-muted-foreground">Read-only here: change them in the config file.</p>
+              </div>
+              <Notifiers />
+            </section>
+          </div>
         </TabsContent>
         <TabsContent value="mcp-tokens">
           <MCPTokens />

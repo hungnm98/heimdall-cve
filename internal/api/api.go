@@ -112,6 +112,11 @@ func NewHandler(s *service.Services, opts Options) http.Handler {
 	route("POST /mcp-tokens", h.createMCPToken)
 	route("POST /mcp-tokens/{id}/revoke", h.revokeMCPToken)
 	route("DELETE /mcp-tokens/{id}", h.deleteMCPToken)
+	route("GET /notification-channels", h.listNotificationChannels)
+	route("POST /notification-channels", h.createNotificationChannel)
+	route("PATCH /notification-channels/{id}", h.updateNotificationChannel)
+	route("DELETE /notification-channels/{id}", h.deleteNotificationChannel)
+	route("POST /notification-channels/{id}/test", h.testNotificationChannel)
 	api.HandleFunc(Prefix+"/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, problem{Status: http.StatusNotFound, Title: "Not found", Detail: "no such API endpoint"})
 	})

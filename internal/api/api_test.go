@@ -538,6 +538,9 @@ func TestOpenAPIContract(t *testing.T) {
 	c.expect(204, "DELETE", fmt.Sprintf("/api/v1/mcp-tokens/%v", tok["id"]), nil)
 	c.expect(404, "DELETE", fmt.Sprintf("/api/v1/mcp-tokens/%v", tok["id"]), nil)
 
+	// notification channels (internal/api/channels_test.go)
+	exerciseChannels(t, f)
+
 	// session, without and with the built-in login
 	if s := f2.c.expect(200, "GET", "/api/v1/session", nil); s["auth_enabled"] != false || s["username"] != nil {
 		t.Fatal(s)

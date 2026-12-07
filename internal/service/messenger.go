@@ -66,7 +66,12 @@ func (s *messengerSvc) NotifyUser(ctx context.Context, actor Actor, in MessageIn
 	if err := fe.err(); err != nil {
 		return false, err
 	}
-	if len(s.d.Notifiers) == 0 {
+	// UI channels count only when one is enabled for agent messages.
+	notifiers, err := expandNotifiers(ctx, s.d.Notifiers, model.EventAgentMessage)
+	if err != nil {
+		s.d.Logger.Warn("notification channels unavailable for agent message", "err", err)
+	}
+	if len(notifiers) == 0 {
 		return false, fmt.Errorf("no notifier is configured: %w", ErrUnavailable)
 	}
 
@@ -109,7 +114,7 @@ func (s *messengerSvc) NotifyUser(ctx context.Context, actor Actor, in MessageIn
 	ev := s.event(ctx, title, body, sev, refs)
 	var errs []error
 	delivered := 0
-	for _, n := range s.d.Notifiers {
+	for _, n := range notifiers {
 		if err := n.Notify(ctx, ev); err != nil {
 			s.d.Logger.Warn("agent message delivery failed", "notifier", n.Name(), "err", err)
 			errs = append(errs, fmt.Errorf("%s: %w", n.Name(), err))

@@ -38,9 +38,11 @@ func (s *systemSvc) Sources(ctx context.Context) ([]SourceStatus, error) {
 	return out, nil
 }
 
+// Notifiers lists the config-file notifiers (UI channels are in Channels).
 func (s *systemSvc) Notifiers(context.Context) ([]NotifierStatus, error) {
-	out := make([]NotifierStatus, 0, len(s.d.Notifiers))
-	for _, n := range s.d.Notifiers {
+	ns := configNotifiers(s.d.Notifiers)
+	out := make([]NotifierStatus, 0, len(ns))
+	for _, n := range ns {
 		typ := n.Name()
 		if s.d.Config != nil {
 			if p, ok := s.d.Config.Notify[n.Name()]; ok {
@@ -54,7 +56,7 @@ func (s *systemSvc) Notifiers(context.Context) ([]NotifierStatus, error) {
 
 func (s *systemSvc) TestNotifier(ctx context.Context, actor Actor, name string) error {
 	var target notify.Notifier
-	for _, n := range s.d.Notifiers {
+	for _, n := range configNotifiers(s.d.Notifiers) {
 		if n.Name() == name {
 			target = n
 		}

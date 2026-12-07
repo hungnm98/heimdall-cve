@@ -48,6 +48,12 @@ bin/heimdall serve                                         # http://127.0.0.1:80
 
 Quick local try without Postgres/Valkey: set `store: { type: memory }` and `jobs: { type: inline }`.
 
+Notifications: besides the `notify:` notifiers in the config file, add Slack Incoming
+Webhooks in the web UI under **Settings → Notifiers** (needs `HEIMDALL_MASTER_KEY`): pick the
+events each channel receives (none = all), enable/disable it and send a test message. The
+webhook URL (`https://hooks.slack.com/...`) is stored encrypted and never shown again. These
+channels get scan notifications from `serve`, `worker` and `scan` (when the master key is
+set) and `notify_user` messages; other processes pick up changes within 30 s.
 
 Login: to expose the web UI beyond loopback, set a username and password (at least 12
 characters) and a fixed session secret, and serve it over HTTPS (`server.public_url:

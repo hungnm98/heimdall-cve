@@ -93,6 +93,16 @@ type Catalog interface {
 	// RevokeMCPToken sets RevokedAt/RevokedBy; ErrConflict if already revoked.
 	RevokeMCPToken(ctx context.Context, id int64, by string, at time.Time) error
 	DeleteMCPToken(ctx context.Context, id int64) error
+
+	// Notification channels managed in the UI. Names are unique (ErrConflict).
+	// ListNotificationChannels returns every channel by name.
+	ListNotificationChannels(ctx context.Context) ([]model.NotificationChannel, error)
+	GetNotificationChannel(ctx context.Context, id int64) (*model.NotificationChannel, error)
+	// SaveNotificationChannel inserts (ID 0; sets ID, CreatedAt, UpdatedAt)
+	// or updates (sets UpdatedAt; ErrNotFound if missing).
+	SaveNotificationChannel(ctx context.Context, c *model.NotificationChannel) error
+	// DeleteNotificationChannel removes the channel and its secret.
+	DeleteNotificationChannel(ctx context.Context, id int64) error
 }
 
 // SecretRecord is a sealed secret as stored.

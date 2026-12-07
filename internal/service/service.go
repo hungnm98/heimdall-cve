@@ -68,6 +68,7 @@ type Services struct {
 	Jobs         Jobs
 	System       System
 	MCPTokens    MCPTokens
+	Channels     NotificationChannels
 	Intel        Intel     // nil when the store has no store.Intel
 	Messenger    Messenger // nil when the store has no store.Intel
 }
@@ -293,6 +294,30 @@ type MCPTokens interface {
 	// Authenticate returns the token's record, or ErrInvalidToken (unknown,
 	// expired or revoked). Results are cached in memory for a few seconds.
 	Authenticate(ctx context.Context, token string) (*model.MCPToken, error)
+}
+
+// ---- notification channels ----
+
+// NotificationChannels manages the notifiers added in the web UI. Writes need
+// the secret store (ErrUnavailable without a master key).
+type NotificationChannels interface {
+	List(ctx context.Context) ([]model.NotificationChannel, error)
+	Create(ctx context.Context, actor Actor, in NotificationChannelInput) (*model.NotificationChannel, error)
+	Update(ctx context.Context, actor Actor, id int64, in NotificationChannelInput) (*model.NotificationChannel, error)
+	Delete(ctx context.Context, actor Actor, id int64) error
+	// Test sends a test message, even when the channel is disabled.
+	Test(ctx context.Context, actor Actor, id int64) error
+}
+
+// NotificationChannelInput creates or updates a channel. WebhookURL is
+// required on create; empty on update keeps the current one.
+type NotificationChannelInput struct {
+	Name         string
+	Type         string
+	WebhookURL   string
+	ChannelLabel string
+	Events       []model.EventType
+	Enabled      bool
 }
 
 // MCPTokenInput creates a token valid for ExpiresInDays (1 to 365) days.

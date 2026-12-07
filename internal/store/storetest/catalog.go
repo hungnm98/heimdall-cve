@@ -39,6 +39,7 @@ func RunCatalog(t *testing.T, newStore func(t *testing.T) store.Store) {
 	t.Run("JobsConcurrentCreate", func(t *testing.T) { testJobsConcurrent(t, open(t)) })
 	t.Run("Audit", func(t *testing.T) { testAudit(t, open(t)) })
 	t.Run("MCPTokens", func(t *testing.T) { testMCPTokens(t, open(t)) })
+	t.Run("NotificationChannels", func(t *testing.T) { testChannels(t, open(t)) })
 	t.Run("Suppressions", func(t *testing.T) {
 		c := open(t)
 		testSuppressions(t, c.(store.Store), c)
