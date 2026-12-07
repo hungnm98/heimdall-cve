@@ -792,7 +792,7 @@ export interface components {
         /** @enum {string} */
         SortOrder: "asc" | "desc";
         /** @enum {string} */
-        RepoSort: "name" | "last_scanned" | "risk";
+        RepoSort: "name" | "last_scanned" | "risk" | "review";
         /** @enum {string} */
         BumpType: "" | "patch" | "minor" | "major" | "no-fix-available";
         /** @enum {string} */
@@ -1736,9 +1736,9 @@ export interface operations {
                 target_id?: number;
                 /** @description Substring of owner/name */
                 q?: string;
-                /** @description name (default); last_scanned (never-scanned repos count as the oldest), ties on name; risk: open primary-branch findings by KEV, critical, high, medium, low count, ties on name A→Z when desc. */
+                /** @description name (default); last_scanned (never-scanned repos count as the oldest), ties on name; risk: open primary-branch findings by KEV, critical, high, medium, low count, ties on name A→Z when desc; review: risk score of the latest agent review, never-reviewed repos last when desc, ties on name A→Z when desc. */
                 sort?: components["schemas"]["RepoSort"];
-                /** @description Default asc for name, desc for last_scanned and risk. */
+                /** @description Default asc for name, desc for last_scanned, risk and review. */
                 order?: components["schemas"]["SortOrder"];
                 /** @description next_cursor of the previous page, issued for the same sort and order (otherwise 400) */
                 cursor?: string;

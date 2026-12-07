@@ -63,7 +63,7 @@ const reposRoute = createRoute({
   path: "/repos",
   validateSearch: (s: Record<string, unknown>): { q?: string; sort?: RepoSort; order?: SortOrder } => ({
     q: str(s.q),
-    sort: s.sort === "name" || s.sort === "last_scanned" || s.sort === "risk" ? s.sort : undefined,
+    sort: s.sort === "name" || s.sort === "last_scanned" || s.sort === "risk" || s.sort === "review" ? s.sort : undefined,
     order: s.order === "asc" || s.order === "desc" ? s.order : undefined,
   }),
   component: ReposPage,

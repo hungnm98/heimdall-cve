@@ -235,7 +235,7 @@ export const handlers = [
       const url = new URL(request.url);
       const q = (url.searchParams.get("q") ?? "").toLowerCase();
       const target = url.searchParams.get("target_id");
-      const { sort, order } = sortParams(url.searchParams, ["name", "last_scanned", "risk"] as const, "name", ["name"]);
+      const { sort, order } = sortParams(url.searchParams, ["name", "last_scanned", "risk", "review"] as const, "name", ["name"]);
       const dir = order === "asc" ? 1 : -1;
       const scanned = (r: RepoRecord) => (r.last_scanned_at ? Date.parse(r.last_scanned_at) : -Infinity);
       const risk = (r: RepoRecord) => {
@@ -247,6 +247,10 @@ export const handlers = [
         .filter((r) => (!q || r.full_name.toLowerCase().includes(q)) && (!target || r.target_id === Number(target)))
         .map((r) => db.repoRecord(r))
         .sort((a, b) => {
+          if (sort === "review") {
+            const sa = a.review?.score ?? -1, sb = b.review?.score ?? -1; // never reviewed: lowest
+            return sa !== sb ? dir * (sa - sb) : -dir * byName(a, b); // names run opposite to the score
+          }
           if (sort === "risk") {
             const ra = risk(a), rb = risk(b);
             const i = ra.findIndex((v, j) => v !== rb[j]);

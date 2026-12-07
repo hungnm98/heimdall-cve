@@ -27,6 +27,24 @@ describe("repositories", () => {
     expect(within(table).getAllByTitle(/AI agent review — unverified/).length).toBeGreaterThan(0);
   });
 
+  it("sorts by the AI review score, highest first and unreviewed repos last", async () => {
+    const user = userEvent.setup();
+    renderApp("/repos");
+    const table = await screen.findByRole("table", { name: "Repositories" });
+    await user.click(within(table).getByRole("button", { name: /AI review/ }));
+    const records = db.repos.map((r) => db.repoRecord(r));
+    const score = (name: string) => records.find((r) => r.full_name === name)?.review?.score ?? -1;
+    // The table is rendered again for the new order: query it afresh.
+    await waitFor(() => {
+      const sorted = screen.getByRole("table", { name: "Repositories" });
+      expect(within(sorted).getByRole("columnheader", { name: /AI review/ })).toHaveAttribute("aria-sort", "descending");
+      const rows = within(sorted).getAllByRole("row").slice(1);
+      const scores = rows.map((r) => score(within(r).getAllByRole("link")[0]!.textContent!));
+      expect(scores[0]).toBe(Math.max(...records.map((r) => r.review?.score ?? -1)));
+      expect(scores).toEqual([...scores].sort((a, b) => b - a));
+    });
+  });
+
   it("shows the current AI review, earlier reviews and the AI triage of findings", async () => {
     const [owner, name] = reviewedRepos()[0]!.split("/");
     renderApp(`/repos/${owner}/${name}`);

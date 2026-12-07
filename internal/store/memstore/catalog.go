@@ -342,6 +342,12 @@ func (s *Store) ListRepos(_ context.Context, f store.RepoFilter) ([]model.RepoRe
 		}
 		cur = &k
 	}
+	scores := map[string]float64{} // latest review score per repo
+	s.intel.mu.Lock()
+	for _, rv := range s.intel.reviews { // oldest first: the newest wins
+		scores[rv.Repo] = rv.Score
+	}
+	s.intel.mu.Unlock()
 	s.mu.Lock() // findings, for the open counts; s.mu before c.mu as elsewhere
 	defer s.mu.Unlock()
 	c := &s.cat
@@ -372,6 +378,10 @@ func (s *Store) ListRepos(_ context.Context, f store.RepoFilter) ([]model.RepoRe
 		r.OpenBySeverity, r.OpenKEV = map[model.Severity]int{}, 0
 		if n := open[name]; n != nil {
 			r.OpenBySeverity, r.OpenKEV = n.sev, n.kev
+		}
+		r.ReviewScore = nil
+		if v, ok := scores[name]; ok {
+			r.ReviewScore = &v
 		}
 		if (f.TargetID == 0 || r.TargetID == f.TargetID) &&
 			(f.Query == "" || strings.Contains(strings.ToLower(name), strings.ToLower(f.Query))) &&

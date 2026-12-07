@@ -59,6 +59,9 @@ type RepoRecord struct {
 	// them empty.
 	OpenBySeverity map[Severity]int
 	OpenKEV        int
+	// ReviewScore is the risk score (0-100) of the repo's latest agent
+	// review; nil when it was never reviewed. ListRepos fills it (computed).
+	ReviewScore *float64
 }
 
 // JobTrigger says what started a job.

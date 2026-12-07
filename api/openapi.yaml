@@ -270,9 +270,9 @@ paths:
         - { name: q, in: query, description: Substring of owner/name, schema: { type: string } }
         - name: sort
           in: query
-          description: "name (default); last_scanned (never-scanned repos count as the oldest), ties on name; risk: open primary-branch findings by KEV, critical, high, medium, low count, ties on name A→Z when desc." 
+          description: "name (default); last_scanned (never-scanned repos count as the oldest), ties on name; risk: open primary-branch findings by KEV, critical, high, medium, low count, ties on name A→Z when desc; review: risk score of the latest agent review, never-reviewed repos last when desc, ties on name A→Z when desc." 
           schema: { $ref: "#/components/schemas/RepoSort" }
-        - { name: order, in: query, description: "Default asc for name, desc for last_scanned and risk.", schema: { $ref: "#/components/schemas/SortOrder" } }
+        - { name: order, in: query, description: "Default asc for name, desc for last_scanned, risk and review.", schema: { $ref: "#/components/schemas/SortOrder" } }
         - { name: cursor, in: query, description: "next_cursor of the previous page, issued for the same sort and order (otherwise 400)", schema: { type: string } }
         - { $ref: "#/components/parameters/Limit" }
       responses:
@@ -987,7 +987,7 @@ components:
     FindingSort: { type: string, enum: [severity, priority, name, first_seen, repo] }
     FindingGroupSort: { type: string, enum: [severity, priority, repos, advisory] }
     SortOrder: { type: string, enum: [asc, desc] }
-    RepoSort: { type: string, enum: [name, last_scanned, risk] }
+    RepoSort: { type: string, enum: [name, last_scanned, risk, review] }
     BumpType: { type: string, enum: ["", patch, minor, major, no-fix-available] }
     Origin: { type: string, enum: [config, ui] }
     TargetKind: { type: string, enum: [org, user, repo] }

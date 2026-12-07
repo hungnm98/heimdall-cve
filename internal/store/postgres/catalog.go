@@ -424,13 +424,25 @@ func (s *Store) ListRepos(ctx context.Context, f store.RepoFilter) ([]model.Repo
 			riskOp := map[string]string{">": "<", "<": ">"}[op] // risk desc = negated tuple asc
 			where = append(where, fmt.Sprintf("(-o.kev, -o.crit, -o.high, -o.med, -o.low, r.full_name) %s (%s)",
 				riskOp, strings.Join(ph, ", ")))
+		case store.RepoSortReview:
+			// Never-reviewed repos score -1 (scores are 0-100); negated like
+			// risk so one row comparison gives "score desc, name asc".
+			score := -1.0
+			if k.Review != nil {
+				score = *k.Review
+			}
+			args = append(args, -score, k.Name)
+			reviewOp := map[string]string{">": "<", "<": ">"}[op]
+			where = append(where, fmt.Sprintf("(-COALESCE(rv.score, -1), r.full_name) %s ($%d, $%d)",
+				reviewOp, len(args)-1, len(args)))
 		default:
 			add("full_name "+op+" $%d", k.Name)
 		}
 	}
 	// Open primary-branch finding counts, one index-only lookup per repo
 	// (findings_open_primary_idx); for the risk order every repo is counted.
-	sql := "SELECT r." + strings.ReplaceAll(repoCols, ", ", ", r.") + `, o.kev, o.crit, o.high, o.med, o.low, o.unknown
+	// The latest review score is one lookup on repo_reviews_repo_idx.
+	sql := "SELECT r." + strings.ReplaceAll(repoCols, ", ", ", r.") + `, o.kev, o.crit, o.high, o.med, o.low, o.unknown, rv.score
 	FROM repos r LEFT JOIN LATERAL (
 		SELECT count(*) FILTER (WHERE in_kev) AS kev,
 			count(*) FILTER (WHERE severity_rank = 4) AS crit,
@@ -439,7 +451,10 @@ func (s *Store) ListRepos(ctx context.Context, f store.RepoFilter) ([]model.Repo
 			count(*) FILTER (WHERE severity_rank = 1) AS low,
 			count(*) FILTER (WHERE severity_rank = 0) AS unknown
 		FROM findings WHERE repo = r.full_name AND status = 'open' AND branch = ''
-	) o ON true`
+	) o ON true
+	LEFT JOIN LATERAL (
+		SELECT score FROM repo_reviews WHERE repo = r.full_name ORDER BY id DESC LIMIT 1
+	) rv ON true`
 	if len(where) > 0 {
 		sql += " WHERE " + strings.Join(where, " AND ")
 	}
@@ -454,6 +469,12 @@ func (s *Store) ListRepos(ctx context.Context, f store.RepoFilter) ([]model.Repo
 			rdir, ndir = "", " DESC"
 		}
 		orderBy = "o.kev" + rdir + ", o.crit" + rdir + ", o.high" + rdir + ", o.med" + rdir + ", o.low" + rdir + ", r.full_name" + ndir
+	case store.RepoSortReview:
+		sdir, ndir := " DESC", "" // desc: highest score first, then A→Z
+		if order == store.OrderAsc {
+			sdir, ndir = "", " DESC"
+		}
+		orderBy = "COALESCE(rv.score, -1)" + sdir + ", r.full_name" + ndir
 	}
 	sql += fmt.Sprintf(" ORDER BY %s LIMIT $%d", orderBy, len(args))
 	rows, err := s.pool.Query(ctx, sql, args...)
@@ -464,10 +485,12 @@ func (s *Store) ListRepos(ctx context.Context, f store.RepoFilter) ([]model.Repo
 	var out []model.RepoRecord
 	for rows.Next() {
 		var kev, crit, high, med, low, unknown int
-		r, err := scanRepo(rows, &kev, &crit, &high, &med, &low, &unknown)
+		var score *float64
+		r, err := scanRepo(rows, &kev, &crit, &high, &med, &low, &unknown, &score)
 		if err != nil {
 			return nil, err
 		}
+		r.ReviewScore = score
 		r.OpenKEV = kev
 		r.OpenBySeverity = map[model.Severity]int{}
 		for sev, n := range map[model.Severity]int{model.SeverityCritical: crit, model.SeverityHigh: high,

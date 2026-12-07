@@ -35,6 +35,7 @@ func RunCatalog(t *testing.T, newStore func(t *testing.T) store.Store) {
 	t.Run("Targets", func(t *testing.T) { testTargets(t, open(t)) })
 	t.Run("Repos", func(t *testing.T) { testRepos(t, open(t)) })
 	t.Run("RepoRisk", func(t *testing.T) { testRepoRisk(t, open(t)) })
+	t.Run("RepoReviewSort", func(t *testing.T) { testRepoReviewSort(t, open(t)) })
 	t.Run("Jobs", func(t *testing.T) { testJobs(t, open(t)) })
 	t.Run("JobsConcurrentCreate", func(t *testing.T) { testJobsConcurrent(t, open(t)) })
 	t.Run("Audit", func(t *testing.T) { testAudit(t, open(t)) })
@@ -438,6 +439,80 @@ func testRepoRisk(t *testing.T, c store.Catalog) {
 	}
 	_, err = c.ListRepos(ctx, store.RepoFilter{Sort: store.RepoSortRisk, After: "acme/api"})
 	wantErr(t, "name cursor with risk sort", err, store.ErrStaleCursor)
+}
+
+// testRepoReviewSort pins ListRepos' ReviewScore (latest review wins) and
+// the review order: score desc, never-reviewed last, then name asc.
+func testRepoReviewSort(t *testing.T, c store.Catalog) {
+	ctx := context.Background()
+	in, ok := c.(store.Intel)
+	if !ok {
+		t.Fatalf("%T does not implement store.Intel", c)
+	}
+	must(t, c.SaveAuthProfile(ctx, profile("pat")))
+	tg := target("acme", "pat")
+	must(t, c.SaveTarget(ctx, tg))
+	at := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	var rs []model.Repo
+	for _, n := range []string{"aaa", "api", "web", "worker", "zzz"} {
+		rs = append(rs, model.Repo{Provider: "github", Host: "github.com", Owner: "acme", Name: n, DefaultBranch: "main", Ref: "main"})
+	}
+	must(t, c.UpsertRepos(ctx, tg.ID, rs, at))
+	for i, rv := range []struct {
+		repo  string
+		score float64
+	}{
+		{"acme/web", 90}, {"acme/web", 35.5}, // the latest review counts
+		{"acme/api", 72}, {"acme/worker", 35.5}, {"acme/zzz", 0},
+	} {
+		must(t, in.SaveRepoReview(ctx, &model.RepoReview{Repo: rv.repo, Branch: "main", HeadSHA: "sha", Verdict: model.RepoVerdictWatch,
+			Score: rv.score, Summary: "summary of the review", Confidence: model.ConfidenceMedium, ReviewedBy: "agent",
+			ReviewedAt: at.Add(time.Duration(i) * time.Hour), CodeScope: model.CodeScopeNone}))
+	}
+	all, err := c.ListRepos(ctx, store.RepoFilter{})
+	must(t, err)
+	for _, r := range all {
+		switch r.FullName() {
+		case "acme/aaa":
+			if r.ReviewScore != nil {
+				t.Fatalf("acme/aaa was never reviewed: score %v", *r.ReviewScore)
+			}
+		case "acme/web":
+			if r.ReviewScore == nil || *r.ReviewScore != 35.5 {
+				t.Fatalf("acme/web score = %v, want the latest (35.5)", r.ReviewScore)
+			}
+		}
+	}
+	for _, tc := range []struct {
+		order store.SortOrder
+		want  string
+	}{
+		{"", "acme/api acme/web acme/worker acme/zzz acme/aaa"},
+		{store.OrderAsc, "acme/aaa acme/zzz acme/worker acme/web acme/api"},
+	} {
+		f := store.RepoFilter{Sort: store.RepoSortReview, Order: tc.order}
+		all, err := c.ListRepos(ctx, f)
+		must(t, err)
+		var paged []model.RepoRecord
+		for i := 0; i < 10; i++ {
+			f.Limit = 1
+			page, err := c.ListRepos(ctx, f)
+			must(t, err)
+			if len(page) == 0 {
+				break
+			}
+			paged = append(paged, page...)
+			f.After = store.RepoCursor(page[0], f)
+		}
+		if got := strings.Join(repoNames(all), " "); got != tc.want {
+			t.Fatalf("review %s: %s, want %s", tc.order, got, tc.want)
+		}
+		if got := strings.Join(repoNames(paged), " "); got != tc.want {
+			t.Fatalf("review %s paged: %s, want %s", tc.order, got, tc.want)
+		}
+	}
+	_, err = c.ListRepos(ctx, store.RepoFilter{Sort: store.RepoSortReview, After: "acme/api"})
+	wantErr(t, "name cursor with review sort", err, store.ErrStaleCursor)
 }
 
 func repoNames(rs []model.RepoRecord) []string {

@@ -20,12 +20,16 @@ import (
 //	risk          open primary-branch findings: KEV count, then critical,
 //	              high, medium, low counts (default desc: most at risk first),
 //	              then full name in the opposite order (A→Z when desc)
+//	review        risk score of the latest agent review (default desc),
+//	              never-reviewed repos counting as the lowest, then full name
+//	              in the opposite order (A→Z when desc)
 type RepoSort string
 
 const (
 	RepoSortName        RepoSort = "name"
 	RepoSortLastScanned RepoSort = "last_scanned"
 	RepoSortRisk        RepoSort = "risk"
+	RepoSortReview      RepoSort = "review"
 )
 
 // RepoRisk is a repo's risk sort key: open KEV, critical, high, medium and
@@ -41,9 +45,9 @@ func ResolveRepoSort(sort RepoSort, order SortOrder) (RepoSort, SortOrder, error
 	switch sort {
 	case "":
 		sort = RepoSortName
-	case RepoSortName, RepoSortLastScanned, RepoSortRisk:
+	case RepoSortName, RepoSortLastScanned, RepoSortRisk, RepoSortReview:
 	default:
-		return "", "", &SortError{Field: "sort", Msg: "must be name, last_scanned or risk"}
+		return "", "", &SortError{Field: "sort", Msg: "must be name, last_scanned, risk or review"}
 	}
 	switch {
 	case order == "" && sort == RepoSortName:
@@ -62,6 +66,7 @@ type RepoKey struct {
 	Order   SortOrder
 	Scanned *time.Time // last_scanned; nil = never
 	Risk    [5]int     // risk (see RepoRisk)
+	Review  *float64   // review score; nil = never reviewed
 	Name    string     // full name
 }
 
@@ -73,6 +78,8 @@ func RepoKeyOf(r model.RepoRecord, sort RepoSort, order SortOrder) RepoKey {
 		k.Scanned = r.LastScannedAt
 	case RepoSortRisk:
 		k.Risk = RepoRisk(r)
+	case RepoSortReview:
+		k.Review = r.ReviewScore
 	}
 	return k
 }
@@ -83,6 +90,19 @@ func (a RepoKey) Compare(b RepoKey) int {
 	if a.Sort == RepoSortRisk {
 		if c = slices.Compare(a.Risk[:], b.Risk[:]); c == 0 {
 			c = -cmp.Compare(a.Name, b.Name) // names run opposite to risk
+		}
+	} else if a.Sort == RepoSortReview {
+		switch {
+		case a.Review == nil && b.Review == nil:
+		case a.Review == nil:
+			c = -1
+		case b.Review == nil:
+			c = 1
+		default:
+			c = cmp.Compare(*a.Review, *b.Review)
+		}
+		if c == 0 {
+			c = -cmp.Compare(a.Name, b.Name) // names run opposite to the score
 		}
 	} else if a.Sort == RepoSortLastScanned {
 		switch {
@@ -114,7 +134,7 @@ func RepoCursor(r model.RepoRecord, f RepoFilter) string {
 	if sort == RepoSortName && order == OrderAsc {
 		return r.FullName()
 	}
-	scanned := "" // the sort's own key: last scan time or risk counts
+	scanned := "" // the sort's own key: last scan time, risk counts or review score
 	switch {
 	case sort == RepoSortLastScanned && r.LastScannedAt != nil:
 		scanned = r.LastScannedAt.UTC().Format(time.RFC3339Nano)
@@ -125,6 +145,8 @@ func RepoCursor(r model.RepoRecord, f RepoFilter) string {
 			parts[i] = strconv.Itoa(n)
 		}
 		scanned = strings.Join(parts, ",")
+	case sort == RepoSortReview && r.ReviewScore != nil:
+		scanned = strconv.FormatFloat(*r.ReviewScore, 'g', -1, 64)
 	}
 	return base64.RawURLEncoding.EncodeToString([]byte(strings.Join(
 		[]string{repoCursorVersion, string(sort), string(order), scanned, r.FullName()}, "\x00")))
@@ -157,7 +179,16 @@ func ParseRepoCursor(f RepoFilter) (RepoKey, error) {
 	if parts[1] != string(sort) || parts[2] != string(order) {
 		return RepoKey{}, ErrStaleCursor
 	}
-	if sort == RepoSortRisk {
+	switch {
+	case sort == RepoSortReview:
+		if parts[3] != "" {
+			v, err := strconv.ParseFloat(parts[3], 64)
+			if err != nil {
+				return RepoKey{}, errors.New("malformed cursor")
+			}
+			k.Review = &v
+		}
+	case sort == RepoSortRisk:
 		nums := strings.Split(parts[3], ",")
 		if len(nums) != len(k.Risk) {
 			return RepoKey{}, errors.New("malformed cursor")
@@ -169,7 +200,7 @@ func ParseRepoCursor(f RepoFilter) (RepoKey, error) {
 			}
 			k.Risk[i] = v
 		}
-	} else if parts[3] != "" {
+	case parts[3] != "":
 		t, err := time.Parse(time.RFC3339Nano, parts[3])
 		if err != nil {
 			return RepoKey{}, errors.New("malformed cursor")

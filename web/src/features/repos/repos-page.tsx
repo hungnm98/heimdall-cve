@@ -82,7 +82,9 @@ export function ReposPage() {
                 <SortableTH sortKey="risk" first="desc" sort={repoSort} onSort={onSort}>
                   Open findings
                 </SortableTH>
-                <TH className="hidden lg:table-cell">AI review</TH>
+                <SortableTH sortKey="review" first="desc" sort={repoSort} onSort={onSort} className="hidden lg:table-cell">
+                  AI review
+                </SortableTH>
                 <TH className="hidden md:table-cell">Target</TH>
                 <TH className="hidden sm:table-cell">Branch</TH>
                 <SortableTH sortKey="last_scanned" first="desc" sort={repoSort} onSort={onSort}>
@@ -121,6 +123,9 @@ export function ReposPage() {
                           verdict={r.review.verdict}
                           title={`AI agent review — unverified. Risk ${Math.round(r.review.score)}/100, commit ${r.review.head_sha.slice(0, 10)}`}
                         />
+                        <span className="text-xs tabular-nums text-muted-foreground" aria-label={`risk ${Math.round(r.review.score)} of 100`}>
+                          {Math.round(r.review.score)}
+                        </span>
                         {r.review.current ? null : (
                           <span className="text-xs text-muted-foreground" title="Reviewed at an older commit; the repo page says whether anything relevant changed">
                             older commit
