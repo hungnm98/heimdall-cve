@@ -181,8 +181,10 @@ func loginFromEnv(cfg *config.Config, logger *slog.Logger) (*api.Login, error) {
 		return nil, nil
 	case user == "" || pass == "":
 		return nil, fmt.Errorf("set both %s and %s to enable the login, or neither", envAuthUsername, envAuthPassword)
+	case len(pass) < minPasswordLen && !loopbackListen(cfg.Server.Listen):
+		return nil, fmt.Errorf("%s must be at least %d characters (shorter ones only on a loopback address)", envAuthPassword, minPasswordLen)
 	case len(pass) < minPasswordLen:
-		return nil, fmt.Errorf("%s must be at least %d characters", envAuthPassword, minPasswordLen)
+		logger.Warn(envAuthPassword+" is short: allowed only because the server listens on loopback", "addr", cfg.Server.Listen)
 	}
 	secret := []byte(os.Getenv(envSessionSecret))
 	switch {
@@ -198,6 +200,20 @@ func loginFromEnv(cfg *config.Config, logger *slog.Logger) (*api.Login, error) {
 	logger.Info("login enabled", "user", user)
 	return &api.Login{Username: user, Password: pass, Secret: secret,
 		SecureCookie: strings.HasPrefix(strings.ToLower(cfg.Server.PublicURL), "https://")}, nil
+}
+
+// loopbackListen reports whether listen address addr (host:port) only
+// accepts local connections. An empty host means every interface.
+func loopbackListen(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func isLoopback(addr net.Addr) bool {

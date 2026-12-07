@@ -92,3 +92,33 @@ func TestServeNeedsCatalog(t *testing.T) {
 }
 
 type noCatalog struct{ store.Store } // hides memstore's Catalog methods
+
+func TestLoginFromEnv(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	cfg := func(listen string) *config.Config { return &config.Config{Server: config.Server{Listen: listen}} }
+	t.Setenv(envSessionSecret, strings.Repeat("s", 32))
+
+	t.Setenv(envAuthUsername, "")
+	t.Setenv(envAuthPassword, "")
+	if l, err := loginFromEnv(cfg("0.0.0.0:8080"), logger); l != nil || err != nil {
+		t.Fatalf("no env: %v %v", l, err)
+	}
+
+	t.Setenv(envAuthUsername, "admin")
+	t.Setenv(envAuthPassword, "admin")
+	for _, addr := range []string{"127.0.0.1:8088", "localhost:8088", "[::1]:8088"} {
+		if l, err := loginFromEnv(cfg(addr), logger); err != nil || l == nil || l.Password != "admin" {
+			t.Fatalf("short password on loopback %s: %v %v", addr, l, err)
+		}
+	}
+	for _, addr := range []string{"0.0.0.0:8088", ":8088", "10.0.0.5:8088"} {
+		if _, err := loginFromEnv(cfg(addr), logger); err == nil {
+			t.Fatalf("short password on %s must be refused", addr)
+		}
+	}
+
+	t.Setenv(envAuthPassword, "a-long-enough-password")
+	if l, err := loginFromEnv(cfg("0.0.0.0:8088"), logger); err != nil || l == nil {
+		t.Fatalf("long password: %v %v", l, err)
+	}
+}
