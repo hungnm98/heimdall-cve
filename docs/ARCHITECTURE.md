@@ -19,7 +19,7 @@ cmd/heimdall ─► internal/cli ─► internal/app (composition root, plugins.
      adapters:  vcs/github · auth/token · ecosystem/gomod · source/osv · store/postgres
                 notify/slackwebhook · report/markdown · ...
      foundation: model (no internal imports) · version · registry · plugin · secret
-                 config · httpx · gitx
+                 config · httpx · gitx · cache
 ```
 
 Layers, lowest first: `model` → foundation → ports (+ contract kits) → adapters → `core` →
@@ -49,8 +49,10 @@ application layer shared by the REST API, MCP and CLI (see [WEBAPP.md](WEBAPP.md
 5. Missing plugins and bad options are all reported at once (`heimdall config validate`).
 
 Optional capabilities are separate small interfaces (`source.HealthChecker`,
-`auth.TokenSource`, `auth.SSHSource`) detected with type assertions, so plugins
-never implement empty methods.
+`auth.TokenSource`, `auth.SSHSource`, `vcs.IssueTracker`) detected with type assertions, so plugins
+never implement empty methods. `vcs.IssueTracker` (GitHub: create issue, comment, is-open)
+lets the service post agent reviews with the `issues.auth` profile; the service builds the
+provider through `Deps.ProviderFor`, never by importing the adapter.
 
 ## Data model highlights
 
@@ -70,6 +72,21 @@ never implement empty methods.
 - `httpx.Cache`: TTL'd on-disk cache; a nil cache is valid and disables caching.
 - `gitx.Runner`: runs `git` with a minimal environment and non-interactive SSH.
 - `secret.Resolve(env, file)`: the only way to read secrets.
+- `cache.L1[K, V]`: in-process LRU with a TTL per entry (wraps `hashicorp/golang-lru/v2`
+  expirable). Per process only: another process sees a change when its entry expires, so
+  TTLs are short. Used for MCP token lookups (15 s, found and not found) and the enabled
+  Slack channels (30 s); writes in the same process invalidate at once.
+
+## Entry points and access
+
+- `internal/api`: REST + SPA. Optional built-in login (`api.Login`, HMAC-signed session
+  cookie) wraps `/api/v1` behind the CSRF guard; the logged-in user is the audit actor.
+- `internal/mcpserver`: stdio, or streamable HTTP wrapped by `RequireToken` (bearer tokens
+  checked through `service.MCPTokens.Authenticate` on every request; the token name is the
+  audit actor `mcp:<name>`).
+- Writes that leave Heimdall (Slack, GitHub issues) go through the service layer with
+  credentials Heimdall holds; agents only get read access plus Heimdall's own write tools,
+  each behind a config flag. See [ACCESS.md](ACCESS.md) and [AGENT-REVIEW.md](AGENT-REVIEW.md).
 
 ## Testing
 

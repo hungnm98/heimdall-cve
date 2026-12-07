@@ -155,4 +155,6 @@ claude mcp add --transport http heimdall https://mcp.example.internal/mcp \
 - [docs/PLAN.md](docs/PLAN.md): MVP scope and delivery plan
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): layers, dependency rule, plugin mechanics
 - [docs/WEBAPP.md](docs/WEBAPP.md): web app design (UI, REST API, job queue, encrypted secrets)
+- [docs/ACCESS.md](docs/ACCESS.md): login, MCP tokens, GitHub tokens, Slack channels managed in the UI
+- [docs/AGENT-REVIEW.md](docs/AGENT-REVIEW.md): security reviews of repos by AI agents (code + findings), GitHub issues
 - [docs/PLUGINS.md](docs/PLUGINS.md): how to add a VCS, auth method, ecosystem, source, notifier, report or store

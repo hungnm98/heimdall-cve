@@ -109,11 +109,15 @@ jobs:
   password_env: HEIMDALL_VALKEY_PASSWORD
   concurrency: 4
 
-# `heimdall serve`: web UI + REST API. No login: keep it on localhost or behind an SSO proxy.
+# `heimdall serve`: web UI + REST API.
+# Login (optional, one account) comes from the environment, never this file:
+#   HEIMDALL_AUTH_USERNAME, HEIMDALL_AUTH_PASSWORD (12+ characters unless listen is loopback),
+#   HEIMDALL_SESSION_SECRET (32+ characters; sessions survive restarts and work across replicas).
+# Without them there is no login: keep it on localhost or behind an SSO proxy. See docs/ACCESS.md.
 server:
   listen: 127.0.0.1:8080
   # trusted_user_header: X-Forwarded-Email   # set by the SSO proxy, recorded in the audit log
-  # public_url: https://heimdall.internal     # links from Slack messages to the UI
+  # public_url: https://heimdall.internal     # links from Slack messages and GitHub issues; https marks the session cookie Secure
 
 # Master key (base64, 32 bytes) that encrypts secrets entered in the web UI.
 # Without it the UI cannot store secrets; env/file auth profiles still work.

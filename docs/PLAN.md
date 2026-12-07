@@ -19,11 +19,11 @@
 | Branch | default branch hoặc branch khai báo trong config | — |
 | Config | YAML **hoặc** JSON (viper) + env `HEIMDALL_*` | — |
 | Chạy | **CLI** + **`heimdall serve`** (web UI + API + scheduler + worker trong 1 binary); lịch 1 ngày / 3 ngày đặt trên UI hoặc cron ngoài gọi CLI | K8s manifest, GH Action |
-| Web UI | React + TS SPA nhúng vào binary, không login (chạy nội bộ), thêm target/auth profile (secret mã hoá trong Postgres), trigger/huỷ scan, xem tiến độ trực tiếp. Thiết kế: [WEBAPP.md](WEBAPP.md) | SSO/RBAC |
+| Web UI | React + TS SPA nhúng vào binary, login tuỳ chọn một tài khoản qua env ([ACCESS.md](ACCESS.md)), thêm target/auth profile (secret mã hoá trong Postgres), trigger/huỷ scan, xem tiến độ trực tiếp. Thiết kế: [WEBAPP.md](WEBAPP.md) | SSO/RBAC, nhiều tài khoản |
 | Store | **PostgreSQL** (pgx, schema riêng, migration nhúng, đã xong) + `memory` cho chạy local | — (đã quyết định bỏ SQLite) |
 | Report | markdown + json | html, csv, sarif, cyclonedx |
-| Notify | Slack **Incoming Webhook** (chỉ gửi diff: new / fixed / SLA) | Slack bot token (thread, update), Teams, Jira… |
-| MCP | Server stdio: tool đọc + agent-as-source (`submit_*`) + `notify_user` (§6) | http transport, `register_source`, `suppress_finding` |
+| Notify | Slack **Incoming Webhook** (chỉ gửi diff: new / fixed / SLA), khai báo trong config hoặc thêm trên web (URL mã hoá, chọn sự kiện) | Slack bot token (thread, update), Teams, Jira… |
+| MCP | Server stdio + HTTP (bearer token có hạn, tạo trên web): tool đọc + agent-as-source (`submit_*`) + `notify_user` + review repo (code + finding) (§6, [AGENT-REVIEW.md](AGENT-REVIEW.md)) | `register_source`, `suppress_finding` |
 | Code scan | — | semgrep, gosec, gitleaks… |
 
 ## 2. Config mẫu (target + auth profile)
@@ -152,7 +152,10 @@ cmd/heimdall ──► internal/app (wiring) ──► internal/core (pipeline, 
 - `scan_*` chỉ enqueue job; `serve`/`worker` mới chạy job (`mcp` không chạy worker).
 - Rate limit `notify_user` đếm bằng key `agent.message.count:<ngày UTC>:<n>` qua `Store.MarkNotified` (giữ qua nhiều process); tin trùng cũng tốn một slot; dedup đánh dấu trước khi gửi (gửi lỗi thì không gửi lại tin y hệt).
 - Resource: `heimdall://runs/latest` (JSON) và `heimdall://config` (redacted); không có `reports/latest.md` (mcpserver không được import adapter report).
-- Postgres implement `store.Intel` (migration `0005_intel.sql`, contract kit `storetest.RunIntel` chạy cho cả memstore và Postgres). Còn lại: xác thực cho transport HTTP của MCP, retention cho advisory/phân tích của agent.
+- Postgres implement `store.Intel` (migration `0005_intel.sql`, contract kit `storetest.RunIntel` chạy cho cả memstore và Postgres).
+- Transport HTTP bắt buộc bearer token (`hmcp_…`, tạo/revoke trên web, chỉ lưu SHA-256, cache 15 giây): [ACCESS.md](ACCESS.md#2-mcp-token-heimdall-mcp---transport-http).
+- Review repo: `repo_review_queue`, `get_repo_review_context`, `submit_repo_review` (findings + **code**: agent tự checkout read-only, lần sau chỉ review diff), `publish_repo_review` (GitHub issue, `mcp.allow_issues`): [AGENT-REVIEW.md](AGENT-REVIEW.md).
+- Còn lại: retention cho advisory/phân tích/review của agent.
 
 Ý tưởng: AI agent được coi như **một `VulnSource` tên `agent`**. Agent tự đi nghiên cứu lib (changelog, issue, advisory mới chưa vào OSV, dấu hiệu lib bị bỏ rơi/bị chiếm quyền), rồi ghi kết quả ngược vào Heimdall qua MCP. Kết quả đó đi qua **cùng pipeline dedup/store/notify** như OSV.
 
