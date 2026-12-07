@@ -8,6 +8,8 @@ import { api, unwrap } from "./client";
 import type {
   AuthProfileInput,
   FindingGroupsQuery,
+  LoginInput,
+  MCPTokenInput,
   FindingsQuery,
   JobStatus,
   RepoSort,
@@ -54,6 +56,8 @@ export const keys = {
   sources: ["sources"] as const,
   notifiers: ["notifiers"] as const,
   audit: ["audit"] as const,
+  session: ["session"] as const,
+  mcpTokens: ["mcp-tokens"] as const,
 };
 
 const nextCursor = (last: { next_cursor?: string }) => last.next_cursor || undefined;
@@ -313,5 +317,63 @@ export function useTestNotifier() {
   return useMutation({
     mutationFn: (name: string) =>
       unwrap(api.POST("/notifiers/{name}/test", { params: { path: { name } } })),
+  });
+}
+
+// ---- session ----
+
+export const sessionQuery = () =>
+  queryOptions({ queryKey: keys.session, queryFn: () => unwrap(api.GET("/session")), staleTime: Infinity });
+
+export function useLogin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: LoginInput) => unwrap(api.POST("/session", { body })),
+    onSuccess: (s) => {
+      qc.setQueryData(keys.session, s);
+      // Everything fetched while logged out failed with 401.
+      void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== keys.session[0] });
+    },
+  });
+}
+
+export function useLogout() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => unwrap(api.DELETE("/session")),
+    onSuccess: () => {
+      qc.setQueryData(keys.session, { auth_enabled: true, username: null });
+      // Drop everything fetched while logged in.
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.session[0] });
+    },
+  });
+}
+
+// ---- MCP tokens ----
+
+export const mcpTokensQuery = () =>
+  queryOptions({ queryKey: keys.mcpTokens, queryFn: () => unwrap(api.GET("/mcp-tokens")) });
+
+export function useCreateMCPToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: MCPTokenInput) => unwrap(api.POST("/mcp-tokens", { body })),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.mcpTokens }),
+  });
+}
+
+export function useRevokeMCPToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => unwrap(api.POST("/mcp-tokens/{id}/revoke", { params: { path: { id } } })),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.mcpTokens }),
+  });
+}
+
+export function useDeleteMCPToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => unwrap(api.DELETE("/mcp-tokens/{id}", { params: { path: { id } } })),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.mcpTokens }),
   });
 }

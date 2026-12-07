@@ -3,6 +3,7 @@ import { RouterProvider, type RouterHistory } from "@tanstack/react-router";
 import * as React from "react";
 import { ApiError } from "@/api/problem";
 import { Toaster } from "@/components/ui/sonner";
+import { LoginGate } from "@/features/session/login-page";
 import { ThemeProvider } from "@/lib/theme";
 import { createAppRouter } from "@/router";
 
@@ -26,7 +27,9 @@ export function App({ queryClient, history }: { queryClient?: QueryClient; histo
   return (
     <ThemeProvider>
       <QueryClientProvider client={qc}>
-        <RouterProvider router={router} />
+        <LoginGate>
+          <RouterProvider router={router} />
+        </LoginGate>
         <Toaster />
       </QueryClientProvider>
     </ThemeProvider>

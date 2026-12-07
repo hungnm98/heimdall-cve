@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -29,8 +31,11 @@ func newServeCmd(g *globalFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "serve",
 		Short: "Run the web UI and REST API",
-		Long: "Serve the embedded web UI at / and the REST API at /api/v1.\n" +
-			"There is no login: keep the default loopback address or put an SSO proxy in front.",
+		Long: "Serve the embedded web UI at / and the REST API at /api/v1.\n\n" +
+			"Login: set HEIMDALL_AUTH_USERNAME and HEIMDALL_AUTH_PASSWORD to require one, and\n" +
+			"HEIMDALL_SESSION_SECRET (32+ characters) so sessions survive restarts and work across\n" +
+			"replicas. Without them there is no login: keep the default loopback address or put an\n" +
+			"SSO proxy in front.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := config.Load(g.configFile)
@@ -78,8 +83,13 @@ func serveWith(ctx context.Context, a *app.App, onListen func(net.Addr), workers
 
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	login, err := loginFromEnv(cfg, logger)
+	if err != nil {
+		return err
+	}
 	streamsDone := make(chan struct{})
 	handler := api.NewHandler(svcs, api.Options{
+		Login:             login,
 		TrustedUserHeader: cfg.Server.TrustedUserHeader,
 		Logger:            logger,
 		Version:           Version,
@@ -103,8 +113,8 @@ func serveWith(ctx context.Context, a *app.App, onListen func(net.Addr), workers
 	if err != nil {
 		return err
 	}
-	if !isLoopback(ln.Addr()) {
-		logger.Warn("LISTENING ON A NON-LOOPBACK ADDRESS: heimdall has no login, anyone who can reach it can change targets, credentials and suppressions; put it behind an SSO proxy",
+	if !isLoopback(ln.Addr()) && login == nil && cfg.Server.TrustedUserHeader == "" {
+		logger.Warn("LISTENING ON A NON-LOOPBACK ADDRESS WITHOUT LOGIN: anyone who can reach it can change targets, credentials and suppressions; set HEIMDALL_AUTH_USERNAME and HEIMDALL_AUTH_PASSWORD or put it behind an SSO proxy",
 			"addr", ln.Addr().String())
 	}
 	if onListen != nil {
@@ -151,6 +161,43 @@ func serveWith(ctx context.Context, a *app.App, onListen func(net.Addr), workers
 		return err
 	}
 	return nil
+}
+
+// Login environment variables of `heimdall serve`.
+const (
+	envAuthUsername  = "HEIMDALL_AUTH_USERNAME"
+	envAuthPassword  = "HEIMDALL_AUTH_PASSWORD"
+	envSessionSecret = "HEIMDALL_SESSION_SECRET"
+	minPasswordLen   = 12
+	minSessionSecret = 32
+)
+
+// loginFromEnv enables the built-in login when both the username and the
+// password are set. Nil: no login.
+func loginFromEnv(cfg *config.Config, logger *slog.Logger) (*api.Login, error) {
+	user, pass := strings.TrimSpace(os.Getenv(envAuthUsername)), os.Getenv(envAuthPassword)
+	switch {
+	case user == "" && pass == "":
+		return nil, nil
+	case user == "" || pass == "":
+		return nil, fmt.Errorf("set both %s and %s to enable the login, or neither", envAuthUsername, envAuthPassword)
+	case len(pass) < minPasswordLen:
+		return nil, fmt.Errorf("%s must be at least %d characters", envAuthPassword, minPasswordLen)
+	}
+	secret := []byte(os.Getenv(envSessionSecret))
+	switch {
+	case len(secret) == 0:
+		secret = make([]byte, 32)
+		if _, err := rand.Read(secret); err != nil {
+			return nil, err
+		}
+		logger.Warn(envSessionSecret + " is not set: sessions end when the server restarts and do not work across replicas")
+	case len(secret) < minSessionSecret:
+		return nil, fmt.Errorf("%s must be at least %d characters", envSessionSecret, minSessionSecret)
+	}
+	logger.Info("login enabled", "user", user)
+	return &api.Login{Username: user, Password: pass, Secret: secret,
+		SecureCookie: strings.HasPrefix(strings.ToLower(cfg.Server.PublicURL), "https://")}, nil
 }
 
 func isLoopback(addr net.Addr) bool {

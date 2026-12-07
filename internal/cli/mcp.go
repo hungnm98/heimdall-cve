@@ -30,7 +30,10 @@ func newMCPCmd(g *globalFlags) *cobra.Command {
 			"Write tools are disabled unless enabled here or in the config (mcp.allow_*): the flags\n" +
 			"can only enable. Scan tools only queue jobs: `heimdall serve` or `heimdall worker`\n" +
 			"executes them (this command runs no job workers). With --transport stdio, stdout\n" +
-			"carries the protocol and logs go to stderr.",
+			"carries the protocol and logs go to stderr.\n\n" +
+			"With --transport http every request needs \"Authorization: Bearer <token>\": create\n" +
+			"tokens (with an expiry) in the web UI under Settings → MCP tokens. The token store\n" +
+			"must be shared with `heimdall serve` (store.type postgres).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if transport != "stdio" && transport != "http" {
@@ -81,7 +84,7 @@ func newMCPCmd(g *globalFlags) *cobra.Command {
 				}
 				return err
 			}
-			return serveMCPHTTP(ctx, srv, cfg.MCP.Listen, logger)
+			return serveMCPHTTP(ctx, mcpserver.RequireToken(svcs.MCPTokens, srv.HTTPHandler()), cfg.MCP.Listen, logger)
 		},
 	}
 	f := cmd.Flags()
@@ -93,16 +96,16 @@ func newMCPCmd(g *globalFlags) *cobra.Command {
 	return cmd
 }
 
-func serveMCPHTTP(ctx context.Context, srv *mcpserver.Server, addr string, logger *slog.Logger) error {
+func serveMCPHTTP(ctx context.Context, h http.Handler, addr string, logger *slog.Logger) error {
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", srv.HTTPHandler())
+	mux.Handle("/mcp", h)
 	hs := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second, ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelWarn)}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
 	if !isLoopback(ln.Addr()) {
-		logger.Warn("MCP LISTENING ON A NON-LOOPBACK ADDRESS: there is no authentication; put it behind an authenticating proxy", "addr", ln.Addr().String())
+		logger.Warn("MCP listening on a non-loopback address: serve it over HTTPS (a TLS proxy) so bearer tokens are not sent in clear", "addr", ln.Addr().String())
 	}
 	logger.Info("mcp http", "url", "http://"+ln.Addr().String()+"/mcp")
 	errc := make(chan error, 1)

@@ -17,9 +17,11 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/hungnm98/heimdall-cve/internal/config"
@@ -96,8 +98,34 @@ func (s *Server) Connect(ctx context.Context, t mcp.Transport) (*mcp.ServerSessi
 	return s.srv.Connect(ctx, t, nil)
 }
 
-// actorOf names the caller for the audit log: "mcp:<client name>".
+// RequireToken wraps the HTTP transport: every request needs
+// "Authorization: Bearer <token>" with a token made in the web UI (MCP
+// tokens), checked on each request so a revoked or expired token stops at once.
+func RequireToken(tokens service.MCPTokens, h http.Handler) http.Handler {
+	verify := func(ctx context.Context, tok string, _ *http.Request) (*auth.TokenInfo, error) {
+		t, err := tokens.Authenticate(ctx, tok)
+		if errors.Is(err, service.ErrInvalidToken) {
+			return nil, fmt.Errorf("%w: %v", auth.ErrInvalidToken, err)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return &auth.TokenInfo{UserID: "mcp-token:" + strconv.FormatInt(t.ID, 10), Expiration: t.ExpiresAt,
+			Extra: map[string]any{tokenNameKey: t.Name}}, nil
+	}
+	return auth.RequireBearerToken(verify, nil)(h)
+}
+
+const tokenNameKey = "heimdall_token_name"
+
+// actorOf names the caller for the audit log: "mcp:<token name>" over HTTP,
+// "mcp:<client name>" over stdio.
 func actorOf(req *mcp.CallToolRequest) service.Actor {
+	if req != nil && req.Extra != nil && req.Extra.TokenInfo != nil {
+		if name, _ := req.Extra.TokenInfo.Extra[tokenNameKey].(string); name != "" {
+			return service.Actor("mcp:" + name)
+		}
+	}
 	if req != nil && req.Session != nil {
 		if p := req.Session.InitializeParams(); p != nil && p.ClientInfo != nil {
 			if name := sanitize(p.ClientInfo.Name, 64); name != "" {

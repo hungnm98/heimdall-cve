@@ -107,8 +107,8 @@ const jobRoute = createRoute({ getParentRoute: () => rootRoute, path: "/jobs/$id
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
-  validateSearch: (s: Record<string, unknown>): { tab?: "sources" | "notifiers" | "audit" } => ({
-    tab: s.tab === "notifiers" || s.tab === "audit" || s.tab === "sources" ? s.tab : undefined,
+  validateSearch: (s: Record<string, unknown>): { tab?: "sources" | "notifiers" | "mcp-tokens" | "audit" } => ({
+    tab: s.tab === "notifiers" || s.tab === "audit" || s.tab === "sources" || s.tab === "mcp-tokens" ? s.tab : undefined,
   }),
   component: SettingsPage,
 });

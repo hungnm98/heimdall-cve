@@ -67,6 +67,7 @@ func New(d Deps) *Services {
 		Runs:         &runsSvc{b},
 		Jobs:         &jobsSvc{b},
 		System:       &systemSvc{b},
+		MCPTokens:    newMCPTokens(b),
 	}
 }
 

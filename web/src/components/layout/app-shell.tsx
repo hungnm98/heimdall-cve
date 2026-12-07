@@ -7,6 +7,7 @@ import {
   KeyRound,
   LayoutDashboard,
   Loader2,
+  LogOut,
   Menu,
   Monitor,
   Moon,
@@ -16,7 +17,7 @@ import {
   Target as TargetIcon,
 } from "lucide-react";
 import * as React from "react";
-import { activeJobsQuery } from "@/api/queries";
+import { activeJobsQuery, sessionQuery, useLogout } from "@/api/queries";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogTitle, SheetContent } from "@/components/ui/dialog";
 import { useScanAll } from "@/features/jobs/use-scan";
@@ -105,6 +106,19 @@ function ActiveJobs() {
   );
 }
 
+/** The logged-in user and a logout button (only with the built-in login). */
+function UserMenu() {
+  const { data } = useQuery(sessionQuery());
+  const logout = useLogout();
+  if (!data?.username) return null;
+  return (
+    <Button variant="ghost" onClick={() => logout.mutate()} disabled={logout.isPending} title={`Signed in as ${data.username}`}>
+      <LogOut aria-hidden /> <span className="hidden sm:inline">Sign out</span>
+      <span className="sr-only sm:hidden">Sign out {data.username}</span>
+    </Button>
+  );
+}
+
 export function AppShell() {
   const [navOpen, setNavOpen] = React.useState(false);
   const scanAll = useScanAll();
@@ -157,6 +171,7 @@ export function AppShell() {
             <Play aria-hidden /> <span>Scan all</span>
           </Button>
           <ThemeToggle />
+          <UserMenu />
         </header>
         <main id="main" ref={mainRef} tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 outline-none sm:px-6">
           <Outlet />

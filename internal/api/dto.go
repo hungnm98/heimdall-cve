@@ -743,3 +743,36 @@ func toRepoReviewStatus(c *service.RepoReviewContext) repoReviewStatusDTO {
 	}
 	return out
 }
+
+type mcpTokenDTO struct {
+	ID         int64   `json:"id"`
+	Name       string  `json:"name"`
+	Prefix     string  `json:"prefix"`
+	CreatedBy  string  `json:"created_by"`
+	CreatedAt  string  `json:"created_at"`
+	ExpiresAt  string  `json:"expires_at"`
+	LastUsedAt *string `json:"last_used_at"`
+	RevokedAt  *string `json:"revoked_at"`
+	RevokedBy  *string `json:"revoked_by"`
+	Status     string  `json:"status"`
+}
+
+func toMCPToken(t model.MCPToken, now time.Time) mcpTokenDTO {
+	d := mcpTokenDTO{ID: t.ID, Name: t.Name, Prefix: t.Prefix, CreatedBy: t.CreatedBy, CreatedAt: ts(t.CreatedAt),
+		ExpiresAt: ts(t.ExpiresAt), LastUsedAt: tsPtr(t.LastUsedAt), RevokedAt: tsPtr(t.RevokedAt), Status: string(t.Status(now))}
+	if t.RevokedAt != nil {
+		d.RevokedBy = &t.RevokedBy
+	}
+	return d
+}
+
+type mcpTokenInputDTO struct {
+	Name          string `json:"name"`
+	ExpiresInDays int    `json:"expires_in_days"`
+}
+
+// mcpTokenCreatedDTO carries the token itself: the only time it is shown.
+type mcpTokenCreatedDTO struct {
+	mcpTokenDTO
+	Token string `json:"token"`
+}

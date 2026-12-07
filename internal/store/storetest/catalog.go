@@ -38,6 +38,7 @@ func RunCatalog(t *testing.T, newStore func(t *testing.T) store.Store) {
 	t.Run("Jobs", func(t *testing.T) { testJobs(t, open(t)) })
 	t.Run("JobsConcurrentCreate", func(t *testing.T) { testJobsConcurrent(t, open(t)) })
 	t.Run("Audit", func(t *testing.T) { testAudit(t, open(t)) })
+	t.Run("MCPTokens", func(t *testing.T) { testMCPTokens(t, open(t)) })
 	t.Run("Suppressions", func(t *testing.T) {
 		c := open(t)
 		testSuppressions(t, c.(store.Store), c)
@@ -572,5 +573,53 @@ func testAudit(t *testing.T, c store.Catalog) {
 	rest, _ := c.ListAudit(ctx, l[1].ID, 0)
 	if len(rest) != 1 || rest[0].Action != "profile.create" {
 		t.Fatalf("before cursor: %+v", rest)
+	}
+}
+
+func testMCPTokens(t *testing.T, c store.Catalog) {
+	ctx := context.Background()
+	exp := t0.Add(30 * 24 * time.Hour)
+	a := &model.MCPToken{Name: "claude", Prefix: "hmcp_abc", Hash: "h1", CreatedBy: "admin", ExpiresAt: exp}
+	must(t, c.CreateMCPToken(ctx, a))
+	if a.ID == 0 || a.CreatedAt.IsZero() {
+		t.Fatalf("CreateMCPToken must set ID and CreatedAt: %+v", a)
+	}
+	wantErr(t, "duplicate name", c.CreateMCPToken(ctx, &model.MCPToken{Name: "claude", Prefix: "p", Hash: "h2", CreatedBy: "x", ExpiresAt: exp}), store.ErrConflict)
+	wantErr(t, "duplicate hash", c.CreateMCPToken(ctx, &model.MCPToken{Name: "other", Prefix: "p", Hash: "h1", CreatedBy: "x", ExpiresAt: exp}), store.ErrConflict)
+	b := &model.MCPToken{Name: "ci", Prefix: "hmcp_def", Hash: "h3", CreatedBy: "admin", ExpiresAt: exp}
+	must(t, c.CreateMCPToken(ctx, b))
+
+	got, err := c.MCPTokenByHash(ctx, "h1")
+	if err != nil || got.ID != a.ID || got.Name != "claude" || got.LastUsedAt != nil || !got.ExpiresAt.Equal(exp) {
+		t.Fatalf("MCPTokenByHash: %+v %v", got, err)
+	}
+	_, err = c.MCPTokenByHash(ctx, "nope")
+	wantErr(t, "unknown hash", err, store.ErrNotFound)
+
+	must(t, c.TouchMCPToken(ctx, a.ID, t0))
+	l, err := c.ListMCPTokens(ctx)
+	must(t, err)
+	if len(l) != 2 || l[0].ID != b.ID || l[1].LastUsedAt == nil || !l[1].LastUsedAt.Equal(t0) {
+		t.Fatalf("ListMCPTokens newest first, last used: %+v", l)
+	}
+
+	got, err = c.GetMCPToken(ctx, b.ID)
+	if err != nil || got.Name != "ci" || got.RevokedAt != nil {
+		t.Fatalf("GetMCPToken: %+v %v", got, err)
+	}
+	_, err = c.GetMCPToken(ctx, 999)
+	wantErr(t, "get unknown", err, store.ErrNotFound)
+	must(t, c.RevokeMCPToken(ctx, b.ID, "admin", t0))
+	wantErr(t, "revoke twice", c.RevokeMCPToken(ctx, b.ID, "bob", t0.Add(time.Hour)), store.ErrConflict)
+	wantErr(t, "revoke unknown", c.RevokeMCPToken(ctx, 999, "bob", t0), store.ErrNotFound)
+	if got, _ := c.MCPTokenByHash(ctx, "h3"); got.RevokedAt == nil || !got.RevokedAt.Equal(t0) || got.RevokedBy != "admin" {
+		t.Fatalf("revoked token: %+v", got)
+	}
+
+	must(t, c.DeleteMCPToken(ctx, a.ID))
+	wantErr(t, "delete twice", c.DeleteMCPToken(ctx, a.ID), store.ErrNotFound)
+	wantErr(t, "touch deleted", c.TouchMCPToken(ctx, a.ID, t0), store.ErrNotFound)
+	if l, _ := c.ListMCPTokens(ctx); len(l) != 1 {
+		t.Fatalf("after delete: %+v", l)
 	}
 }

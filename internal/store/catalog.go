@@ -82,6 +82,17 @@ type Catalog interface {
 	AppendAudit(ctx context.Context, e *model.AuditEntry) error
 	// ListAudit returns newest first, entries with ID < beforeID (0 = newest).
 	ListAudit(ctx context.Context, beforeID int64, limit int) ([]model.AuditEntry, error)
+
+	// MCP tokens. Names and hashes are unique (ErrConflict).
+	CreateMCPToken(ctx context.Context, t *model.MCPToken) error
+	// ListMCPTokens returns every token, newest first.
+	ListMCPTokens(ctx context.Context) ([]model.MCPToken, error)
+	GetMCPToken(ctx context.Context, id int64) (*model.MCPToken, error)
+	MCPTokenByHash(ctx context.Context, hash string) (*model.MCPToken, error)
+	TouchMCPToken(ctx context.Context, id int64, at time.Time) error
+	// RevokeMCPToken sets RevokedAt/RevokedBy; ErrConflict if already revoked.
+	RevokeMCPToken(ctx context.Context, id int64, by string, at time.Time) error
+	DeleteMCPToken(ctx context.Context, id int64) error
 }
 
 // SecretRecord is a sealed secret as stored.

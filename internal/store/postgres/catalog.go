@@ -755,3 +755,95 @@ func (s *Store) ListAudit(ctx context.Context, beforeID int64, limit int) ([]mod
 	}
 	return out, rows.Err()
 }
+
+// ---- MCP tokens ----
+
+const tokenCols = "id, name, prefix, hash, created_by, created_at, expires_at, last_used_at, revoked_at, revoked_by"
+
+func scanToken(row pgx.Row) (*model.MCPToken, error) {
+	var t model.MCPToken
+	if err := row.Scan(&t.ID, &t.Name, &t.Prefix, &t.Hash, &t.CreatedBy, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt,
+		&t.RevokedAt, &t.RevokedBy); err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
+func (s *Store) CreateMCPToken(ctx context.Context, t *model.MCPToken) error {
+	err := s.pool.QueryRow(ctx, `INSERT INTO mcp_tokens (name, prefix, hash, created_by, created_at, expires_at)
+		VALUES ($1, $2, $3, $4, COALESCE($5::timestamptz, now()), $6) RETURNING id, created_at`,
+		t.Name, t.Prefix, t.Hash, t.CreatedBy, nullTime(t.CreatedAt), t.ExpiresAt).Scan(&t.ID, &t.CreatedAt)
+	if pgCode(err) == codeUniqueViolation {
+		return fmt.Errorf("mcp token %q: %w", t.Name, store.ErrConflict)
+	}
+	return err
+}
+
+func (s *Store) ListMCPTokens(ctx context.Context) ([]model.MCPToken, error) {
+	rows, err := s.pool.Query(ctx, "SELECT "+tokenCols+" FROM mcp_tokens ORDER BY id DESC")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.MCPToken
+	for rows.Next() {
+		t, err := scanToken(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *t)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) GetMCPToken(ctx context.Context, id int64) (*model.MCPToken, error) {
+	t, err := scanToken(s.pool.QueryRow(ctx, "SELECT "+tokenCols+" FROM mcp_tokens WHERE id = $1", id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, notFound("mcp token", id)
+	}
+	return t, err
+}
+
+func (s *Store) RevokeMCPToken(ctx context.Context, id int64, by string, at time.Time) error {
+	tag, err := s.pool.Exec(ctx, "UPDATE mcp_tokens SET revoked_at = $3, revoked_by = $2 WHERE id = $1 AND revoked_at IS NULL", id, by, at)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 1 {
+		return nil
+	}
+	if _, err := s.GetMCPToken(ctx, id); err != nil {
+		return err // ErrNotFound
+	}
+	return fmt.Errorf("mcp token %d already revoked: %w", id, store.ErrConflict)
+}
+
+func (s *Store) MCPTokenByHash(ctx context.Context, hash string) (*model.MCPToken, error) {
+	t, err := scanToken(s.pool.QueryRow(ctx, "SELECT "+tokenCols+" FROM mcp_tokens WHERE hash = $1", hash))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, notFound("mcp token", "hash")
+	}
+	return t, err
+}
+
+func (s *Store) TouchMCPToken(ctx context.Context, id int64, at time.Time) error {
+	tag, err := s.pool.Exec(ctx, "UPDATE mcp_tokens SET last_used_at = $2 WHERE id = $1", id, at)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return notFound("mcp token", id)
+	}
+	return nil
+}
+
+func (s *Store) DeleteMCPToken(ctx context.Context, id int64) error {
+	tag, err := s.pool.Exec(ctx, "DELETE FROM mcp_tokens WHERE id = $1", id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return notFound("mcp token", id)
+	}
+	return nil
+}

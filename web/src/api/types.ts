@@ -3,6 +3,12 @@ import type { components, operations } from "./schema";
 type S = components["schemas"];
 
 export type Meta = S["Meta"];
+export type Session = S["Session"];
+export type LoginInput = S["LoginInput"];
+export type MCPToken = S["MCPToken"];
+export type MCPTokenStatus = S["MCPTokenStatus"];
+export type MCPTokenInput = S["MCPTokenInput"];
+export type MCPTokenCreated = S["MCPTokenCreated"];
 export type Problem = S["Problem"];
 export type Severity = S["Severity"];
 export type FindingKind = S["FindingKind"];

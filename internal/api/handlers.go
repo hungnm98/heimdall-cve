@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/hungnm98/heimdall-cve/internal/model"
 	"github.com/hungnm98/heimdall-cve/internal/service"
@@ -557,4 +558,54 @@ func (h *handler) listAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, list(page.Items, page.NextCursor, toAudit))
+}
+
+// ---- MCP tokens ----
+
+func (h *handler) listMCPTokens(w http.ResponseWriter, r *http.Request) {
+	ts, err := h.s.MCPTokens.List(r.Context())
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	now := time.Now()
+	writeJSON(w, http.StatusOK, list(ts, "", func(t model.MCPToken) mcpTokenDTO { return toMCPToken(t, now) }))
+}
+
+func (h *handler) createMCPToken(w http.ResponseWriter, r *http.Request) {
+	var in mcpTokenInputDTO
+	if !decode(w, r, &in) {
+		return
+	}
+	t, tok, err := h.s.MCPTokens.Create(r.Context(), actorFrom(r.Context()), service.MCPTokenInput{Name: in.Name, ExpiresInDays: in.ExpiresInDays})
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, mcpTokenCreatedDTO{mcpTokenDTO: toMCPToken(*t, time.Now()), Token: tok})
+}
+
+func (h *handler) revokeMCPToken(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	t, err := h.s.MCPTokens.Revoke(r.Context(), actorFrom(r.Context()), id)
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toMCPToken(*t, time.Now()))
+}
+
+func (h *handler) deleteMCPToken(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := h.s.MCPTokens.Delete(r.Context(), actorFrom(r.Context()), id); err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

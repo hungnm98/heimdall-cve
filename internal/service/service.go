@@ -26,6 +26,8 @@ var (
 	ErrUnavailable = errors.New("unavailable")
 	ErrForbidden   = errors.New("forbidden: disabled by configuration")
 	ErrRateLimited = errors.New("rate limited")
+	// ErrInvalidToken: unknown, expired or revoked MCP token.
+	ErrInvalidToken = errors.New("invalid or expired token")
 )
 
 // ValidationError lists invalid input fields (HTTP 400 with field details).
@@ -65,6 +67,7 @@ type Services struct {
 	Runs         Runs
 	Jobs         Jobs
 	System       System
+	MCPTokens    MCPTokens
 	Intel        Intel     // nil when the store has no store.Intel
 	Messenger    Messenger // nil when the store has no store.Intel
 }
@@ -273,4 +276,27 @@ type System interface {
 	Notifiers(ctx context.Context) ([]NotifierStatus, error)
 	TestNotifier(ctx context.Context, actor Actor, name string) error
 	Audit(ctx context.Context, beforeID int64, limit int) (*Page[model.AuditEntry], error)
+}
+
+// ---- MCP tokens ----
+
+// MCPTokens manages the bearer tokens of the MCP HTTP transport.
+type MCPTokens interface {
+	List(ctx context.Context) ([]model.MCPToken, error)
+	// Create returns the stored token and the token itself, which is never
+	// shown again.
+	Create(ctx context.Context, actor Actor, in MCPTokenInput) (*model.MCPToken, string, error)
+	// Revoke keeps the token listed (status revoked); ErrConflict if already revoked.
+	Revoke(ctx context.Context, actor Actor, id int64) (*model.MCPToken, error)
+	// Delete removes the token for good.
+	Delete(ctx context.Context, actor Actor, id int64) error
+	// Authenticate returns the token's record, or ErrInvalidToken (unknown,
+	// expired or revoked). Results are cached in memory for a few seconds.
+	Authenticate(ctx context.Context, token string) (*model.MCPToken, error)
+}
+
+// MCPTokenInput creates a token valid for ExpiresInDays (1 to 365) days.
+type MCPTokenInput struct {
+	Name          string
+	ExpiresInDays int
 }

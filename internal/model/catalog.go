@@ -138,3 +138,38 @@ type AuditEntry struct {
 	ObjectID   string
 	Details    map[string]any // never secret values
 }
+
+// MCPToken is a bearer token for the MCP HTTP transport. Only the SHA-256 of
+// the token is stored; the token itself is shown once, at creation.
+type MCPToken struct {
+	ID         int64
+	Name       string // unique; the audit actor is "mcp:<name>"
+	Prefix     string // first characters of the token, to recognise it
+	Hash       string // hex SHA-256 of the token
+	CreatedBy  string
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+	LastUsedAt *time.Time
+	RevokedAt  *time.Time
+	RevokedBy  string
+}
+
+// MCPTokenStatus is active, expired or revoked.
+type MCPTokenStatus string
+
+const (
+	MCPTokenActive  MCPTokenStatus = "active"
+	MCPTokenExpired MCPTokenStatus = "expired"
+	MCPTokenRevoked MCPTokenStatus = "revoked"
+)
+
+// Status of the token at now (revoked wins over expired).
+func (t MCPToken) Status(now time.Time) MCPTokenStatus {
+	switch {
+	case t.RevokedAt != nil:
+		return MCPTokenRevoked
+	case !now.Before(t.ExpiresAt):
+		return MCPTokenExpired
+	}
+	return MCPTokenActive
+}

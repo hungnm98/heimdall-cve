@@ -520,6 +520,54 @@ func TestOpenAPIContract(t *testing.T) {
 	}
 	f2.c.expect(503, "POST", "/api/v1/auth-profiles", map[string]any{"name": "pat", "type": "token", "secret": "x-secret"})
 
+	// MCP tokens: the token is only in the create response.
+	c.expect(400, "POST", "/api/v1/mcp-tokens", map[string]any{"name": "bad name", "expires_in_days": 0})
+	tok := c.expect(201, "POST", "/api/v1/mcp-tokens", map[string]any{"name": "claude", "expires_in_days": 30})
+	if !strings.HasPrefix(tok["token"].(string), "hmcp_") || tok["created_by"] != "alice@example.com" || tok["status"] != "active" {
+		t.Fatal(tok)
+	}
+	tl := c.expect(200, "GET", "/api/v1/mcp-tokens", nil)
+	if items := tl["items"].([]any); len(items) != 1 || items[0].(map[string]any)["token"] != nil {
+		t.Fatal(tl)
+	}
+	if r := c.expect(200, "POST", fmt.Sprintf("/api/v1/mcp-tokens/%v/revoke", tok["id"]), nil); r["status"] != "revoked" || r["revoked_by"] != "alice@example.com" {
+		t.Fatal(r)
+	}
+	c.expect(409, "POST", fmt.Sprintf("/api/v1/mcp-tokens/%v/revoke", tok["id"]), nil)
+	c.expect(404, "POST", "/api/v1/mcp-tokens/999/revoke", nil)
+	c.expect(204, "DELETE", fmt.Sprintf("/api/v1/mcp-tokens/%v", tok["id"]), nil)
+	c.expect(404, "DELETE", fmt.Sprintf("/api/v1/mcp-tokens/%v", tok["id"]), nil)
+
+	// session, without and with the built-in login
+	if s := f2.c.expect(200, "GET", "/api/v1/session", nil); s["auth_enabled"] != false || s["username"] != nil {
+		t.Fatal(s)
+	}
+	f2.c.expect(404, "POST", "/api/v1/session", map[string]any{"username": "a", "password": "b"})
+	f2.c.expect(204, "DELETE", "/api/v1/session", nil)
+	lc := newFixture(t, false, api.Options{Login: &api.Login{Username: "admin", Password: "s3cret-pass", Secret: []byte("0123456789abcdef0123456789abcdef")}}).c
+	if s := lc.expect(200, "GET", "/api/v1/session", nil); s["auth_enabled"] != true || s["username"] != nil {
+		t.Fatal(s)
+	}
+	lc.expect(400, "POST", "/api/v1/session", "not an object")
+	lc.expect(401, "POST", "/api/v1/session", map[string]any{"username": "admin", "password": "wrong"})
+	rec := lc.do("POST", "/api/v1/session", map[string]any{"username": "admin", "password": "s3cret-pass"})
+	if rec.Code != 200 || len(rec.Result().Cookies()) != 1 {
+		t.Fatalf("login: %d %v", rec.Code, rec.Result().Cookies())
+	}
+	ck := rec.Result().Cookies()[0]
+	if !ck.HttpOnly || ck.SameSite != http.SameSiteLaxMode || ck.MaxAge <= 0 {
+		t.Fatalf("session cookie: %+v", ck)
+	}
+	lc.headers = map[string]string{"Cookie": ck.Name + "=" + ck.Value}
+	if s := lc.expect(200, "GET", "/api/v1/session", nil); s["username"] != "admin" {
+		t.Fatal(s)
+	}
+	lc.expect(204, "DELETE", "/api/v1/session", nil)
+	for i := 0; i < 10; i++ { // 1 failure so far: 10 more lock the address out
+		lc.do("POST", "/api/v1/session", map[string]any{"username": "admin", "password": "wrong"})
+	}
+	lc.expect(429, "POST", "/api/v1/session", map[string]any{"username": "admin", "password": "s3cret-pass"})
+
 	checkCoverage(t)
 }
 
@@ -550,6 +598,58 @@ func checkCoverage(t *testing.T) {
 	sort.Strings(missing)
 	if len(missing) > 0 {
 		t.Errorf("documented responses not exercised:\n%s", strings.Join(missing, "\n"))
+	}
+}
+
+func TestLoginRequired(t *testing.T) {
+	f := newFixture(t, false, api.Options{Login: &api.Login{Username: "admin", Password: "s3cret-pass", Secret: []byte("0123456789abcdef0123456789abcdef")}})
+	get := func(path, cookie string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", path, nil)
+		if cookie != "" {
+			req.Header.Set("Cookie", cookie)
+		}
+		rec := httptest.NewRecorder()
+		f.h.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := get("/api/v1/meta", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("no session: %d", rec.Code)
+	}
+	for _, bad := range []string{"heimdall_session=x", "heimdall_session=YWRtaW4.9999999999.forged"} {
+		if rec := get("/api/v1/meta", bad); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: %d", bad, rec.Code)
+		}
+	}
+	if rec := get("/healthz", ""); rec.Code != http.StatusOK {
+		t.Fatalf("healthz must stay open: %d", rec.Code)
+	}
+	req := httptest.NewRequest("POST", "/api/v1/session", strings.NewReader(`{"username":"admin","password":"s3cret-pass"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Heimdall-Request", "1")
+	rec := httptest.NewRecorder()
+	f.h.ServeHTTP(rec, req)
+	ck := rec.Result().Cookies()[0]
+	if rec := get("/api/v1/meta", ck.Name+"="+ck.Value); rec.Code != http.StatusOK {
+		t.Fatalf("with session: %d", rec.Code)
+	}
+	// The logged-in user is the audit actor.
+	post := httptest.NewRequest("POST", "/api/v1/mcp-tokens", strings.NewReader(`{"name":"ci","expires_in_days":7}`))
+	post.Header.Set("Content-Type", "application/json")
+	post.Header.Set("X-Heimdall-Request", "1")
+	post.Header.Set("Cookie", ck.Name+"="+ck.Value)
+	rec = httptest.NewRecorder()
+	f.h.ServeHTTP(rec, post)
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"created_by":"admin"`) {
+		t.Fatalf("create as admin: %d %s", rec.Code, rec.Body)
+	}
+	// A session signed for another password is rejected.
+	other := newFixture(t, false, api.Options{Login: &api.Login{Username: "admin", Password: "new-pass", Secret: []byte("0123456789abcdef0123456789abcdef")}})
+	req = httptest.NewRequest("GET", "/api/v1/meta", nil)
+	req.Header.Set("Cookie", ck.Name+"="+ck.Value)
+	rec = httptest.NewRecorder()
+	other.h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("session after a password change: %d", rec.Code)
 	}
 }
 

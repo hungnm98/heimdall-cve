@@ -1,5 +1,5 @@
 import { http, HttpResponse, type JsonBodyType } from "msw";
-import type { AuthProfileInput, FindingGroup, FindingGroupSort, FindingSort, FindingStatus, JobRequest, JobStatus, RepoRecord, Severity, TargetInput } from "@/api/types";
+import type { AuthProfileInput, LoginInput, MCPTokenInput, FindingGroup, FindingGroupSort, FindingSort, FindingStatus, JobRequest, JobStatus, RepoRecord, Severity, TargetInput } from "@/api/types";
 import { db, MockProblem, mockConfig, SEV_RANK, sortFindingsBy } from "./db";
 
 /** Matches /api/v1 under any origin or path prefix. */
@@ -121,6 +121,48 @@ const intParam = (v: string | readonly string[] | undefined) => Number(Array.isA
 const SEVERITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"];
 
 export const handlers = [
+  // ---- session (mirrors the server: everything else answers 401 when logged out)
+  http.get(p("/session"), () => handle(() => db.session)),
+  http.post(p("/session"), async ({ request }) =>
+    handle(async () => {
+      csrf(request);
+      return db.login(await bodyOf<LoginInput>(request));
+    }),
+  ),
+  http.delete(p("/session"), ({ request }) =>
+    handle(() => {
+      csrf(request);
+      db.session = { auth_enabled: true, username: null };
+      return undefined;
+    }, 204),
+  ),
+  http.all(p("/*"), () => {
+    if (db.session.auth_enabled && !db.session.username) return problem(new MockProblem(401, "Login required", "log in to use the API"));
+    return undefined; // fall through to the endpoint
+  }),
+
+  // ---- MCP tokens
+  http.get(p("/mcp-tokens"), () => handle(() => ({ items: db.tokens }))),
+  http.post(p("/mcp-tokens"), async ({ request }) =>
+    handle(async () => {
+      csrf(request);
+      return db.createToken(await bodyOf<MCPTokenInput>(request));
+    }, 201),
+  ),
+  http.post(p("/mcp-tokens/:id/revoke"), ({ request, params }) =>
+    handle(() => {
+      csrf(request);
+      return db.revokeToken(Number(params.id));
+    }),
+  ),
+  http.delete(p("/mcp-tokens/:id"), ({ request, params }) =>
+    handle(() => {
+      csrf(request);
+      db.deleteToken(Number(params.id));
+      return undefined;
+    }, 204),
+  ),
+
   http.get(p("/meta"), () => handle(() => db.meta())),
 
   http.get(p("/dashboard"), ({ request }) =>

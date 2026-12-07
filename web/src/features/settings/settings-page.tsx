@@ -7,6 +7,7 @@ import { errorMessage } from "@/api/problem";
 import { auditQuery, metaQuery, notifiersQuery, sourcesQuery, useTestNotifier } from "@/api/queries";
 import type { NotifierStatus, SourceStatus } from "@/api/types";
 import { HealthBadge } from "@/components/badges";
+import { MCPTokens } from "@/features/mcp-tokens/mcp-tokens";
 import { EmptyState, ErrorState, KV, LoadMore, PageHeader, RelativeTime, TableSkeleton } from "@/components/common";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -211,11 +212,12 @@ export function SettingsPage() {
   const navigate = route.useNavigate();
   return (
     <>
-      <PageHeader title="Settings" description="Advisory sources, notifications and the audit trail." />
+      <PageHeader title="Settings" description="Advisory sources, notifications, MCP tokens and the audit trail." />
       <Tabs value={tab} onValueChange={(v) => void navigate({ search: { tab: v as typeof tab }, replace: true })}>
         <TabsList>
           <TabsTrigger value="sources">Sources</TabsTrigger>
           <TabsTrigger value="notifiers">Notifiers</TabsTrigger>
+          <TabsTrigger value="mcp-tokens">MCP tokens</TabsTrigger>
           <TabsTrigger value="audit">Audit log</TabsTrigger>
         </TabsList>
         <TabsContent value="sources">
@@ -223,6 +225,9 @@ export function SettingsPage() {
         </TabsContent>
         <TabsContent value="notifiers">
           <Notifiers />
+        </TabsContent>
+        <TabsContent value="mcp-tokens">
+          <MCPTokens />
         </TabsContent>
         <TabsContent value="audit">
           <Audit />

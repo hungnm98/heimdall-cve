@@ -48,6 +48,21 @@ bin/heimdall serve                                         # http://127.0.0.1:80
 
 Quick local try without Postgres/Valkey: set `store: { type: memory }` and `jobs: { type: inline }`.
 
+
+Login: to expose the web UI beyond loopback, set a username and password (at least 12
+characters) and a fixed session secret, and serve it over HTTPS (`server.public_url:
+https://...` marks the session cookie Secure):
+
+```bash
+export HEIMDALL_AUTH_USERNAME=admin
+export HEIMDALL_AUTH_PASSWORD='...'                         # 12+ characters
+export HEIMDALL_SESSION_SECRET="$(openssl rand -base64 32)" # sessions survive restarts, work across replicas
+bin/heimdall serve --listen 0.0.0.0:8080
+```
+
+Without them there is no login (keep loopback, or put an SSO proxy in front and set
+`server.trusted_user_header`). Sessions last 12 hours; changing the password ends them.
+
 ## MCP
 
 `heimdall mcp` lets AI agents (Claude Code, Claude Desktop, any MCP client) read scan
@@ -68,7 +83,18 @@ and notify the team. Claude Code / Claude Desktop config (`.mcp.json` or
 ```
 
 Or over HTTP: `bin/heimdall mcp --transport http` serves `http://127.0.0.1:8090/mcp`
-(`--listen` / `mcp.listen`; no authentication, keep it on loopback).
+(`--listen` / `mcp.listen`). Every request needs `Authorization: Bearer <token>`: create
+tokens with an expiry (1–365 days) in the web UI under **Settings → MCP tokens**; the token
+is shown once and only its SHA-256 is stored. Revoke keeps it listed (status revoked),
+Delete removes it; either refuses the next request (a separate `heimdall mcp` process caches
+lookups in memory for up to 15 s). Tool calls are audited as `mcp:<token name>`. The MCP
+process must share the store with `heimdall serve` (Postgres).
+Put a TLS proxy in front when it leaves loopback.
+
+```bash
+claude mcp add --transport http heimdall https://mcp.example.internal/mcp \
+  --header "Authorization: Bearer hmcp_..."
+```
 
 - **Read tools**: `list_targets`, `list_repos`, `get_inventory`, `get_analysis_queue`,
   `get_analyses`, `get_findings`, `get_finding`, `get_upgrade_plan`, `get_runtime_status`,

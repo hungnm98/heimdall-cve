@@ -34,6 +34,8 @@ type Options struct {
 	AuthTypes         []string
 	// Fallback serves every path outside the API (the embedded web UI). Nil = 404.
 	Fallback http.Handler
+	// Login enables the built-in login. Nil: no login (loopback or an SSO proxy).
+	Login *Login
 	// Done stops open SSE streams when closed (server shutdown). Optional.
 	Done <-chan struct{}
 	// EventPoll and Heartbeat tune SSE (defaults 1s and 15s).
@@ -45,6 +47,7 @@ type handler struct {
 	s    *service.Services
 	opts Options
 	log  *slog.Logger
+	sess *sessions // nil: no login
 }
 
 // NewHandler returns the full HTTP handler: /api/v1/*, /healthz, /readyz and
@@ -60,13 +63,16 @@ func NewHandler(s *service.Services, opts Options) http.Handler {
 	if opts.Heartbeat <= 0 {
 		opts.Heartbeat = 15 * time.Second
 	}
-	h := &handler{s: s, opts: opts, log: opts.Logger}
+	h := &handler{s: s, opts: opts, log: opts.Logger, sess: newSessions(opts.Login)}
 
 	api := http.NewServeMux()
 	route := func(pattern string, fn http.HandlerFunc) {
 		method, path, _ := strings.Cut(pattern, " ")
 		api.HandleFunc(method+" "+Prefix+path, fn)
 	}
+	route("GET /session", h.getSession)
+	route("POST /session", h.login)
+	route("DELETE /session", h.logout)
 	route("GET /meta", h.getMeta)
 	route("GET /dashboard", h.getDashboard)
 	route("GET /targets", h.listTargets)
@@ -102,12 +108,16 @@ func NewHandler(s *service.Services, opts Options) http.Handler {
 	route("GET /notifiers", h.listNotifiers)
 	route("POST /notifiers/{name}/test", h.testNotifier)
 	route("GET /audit", h.listAudit)
+	route("GET /mcp-tokens", h.listMCPTokens)
+	route("POST /mcp-tokens", h.createMCPToken)
+	route("POST /mcp-tokens/{id}/revoke", h.revokeMCPToken)
+	route("DELETE /mcp-tokens/{id}", h.deleteMCPToken)
 	api.HandleFunc(Prefix+"/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, problem{Status: http.StatusNotFound, Title: "Not found", Detail: "no such API endpoint"})
 	})
 
 	root := http.NewServeMux()
-	root.Handle(Prefix+"/", withCSRFGuard(api))
+	root.Handle(Prefix+"/", withCSRFGuard(withLogin(h.sess, api)))
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})

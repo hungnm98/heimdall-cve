@@ -27,6 +27,7 @@ type catalog struct {
 	events   []model.JobEvent
 	audit    []model.AuditEntry
 	suppr    map[string]model.Suppression
+	tokens   map[int64]model.MCPToken
 	now      func() time.Time
 }
 
@@ -38,6 +39,7 @@ func (c *catalog) init() {
 		c.repos = map[string]model.RepoRecord{}
 		c.jobs = map[int64]model.Job{}
 		c.suppr = map[string]model.Suppression{}
+		c.tokens = map[int64]model.MCPToken{}
 		c.now = time.Now
 	}
 }
@@ -665,4 +667,119 @@ func cloneTarget(t model.TargetSpec) model.TargetSpec {
 func cloneRepo(r model.Repo) model.Repo {
 	r.Topics = append([]string(nil), r.Topics...)
 	return r
+}
+
+// ---- MCP tokens ----
+
+func cloneToken(t model.MCPToken) model.MCPToken {
+	if t.LastUsedAt != nil {
+		at := *t.LastUsedAt
+		t.LastUsedAt = &at
+	}
+	if t.RevokedAt != nil {
+		at := *t.RevokedAt
+		t.RevokedAt = &at
+	}
+	return t
+}
+
+func (s *Store) GetMCPToken(_ context.Context, id int64) (*model.MCPToken, error) {
+	c := &s.cat
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.init()
+	t, ok := c.tokens[id]
+	if !ok {
+		return nil, notFound("mcp token", id)
+	}
+	cp := cloneToken(t)
+	return &cp, nil
+}
+
+func (s *Store) RevokeMCPToken(_ context.Context, id int64, by string, at time.Time) error {
+	c := &s.cat
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.init()
+	t, ok := c.tokens[id]
+	if !ok {
+		return notFound("mcp token", id)
+	}
+	if t.RevokedAt != nil {
+		return fmt.Errorf("mcp token %d already revoked: %w", id, store.ErrConflict)
+	}
+	t.RevokedAt, t.RevokedBy = &at, by
+	c.tokens[id] = t
+	return nil
+}
+
+func (s *Store) CreateMCPToken(_ context.Context, t *model.MCPToken) error {
+	c := &s.cat
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.init()
+	for _, o := range c.tokens {
+		if o.Name == t.Name || o.Hash == t.Hash {
+			return fmt.Errorf("mcp token %q: %w", t.Name, store.ErrConflict)
+		}
+	}
+	t.ID = c.next()
+	if t.CreatedAt.IsZero() {
+		t.CreatedAt = c.now()
+	}
+	c.tokens[t.ID] = cloneToken(*t)
+	return nil
+}
+
+func (s *Store) ListMCPTokens(context.Context) ([]model.MCPToken, error) {
+	c := &s.cat
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.init()
+	out := make([]model.MCPToken, 0, len(c.tokens))
+	for _, t := range c.tokens {
+		out = append(out, cloneToken(t))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID > out[j].ID })
+	return out, nil
+}
+
+func (s *Store) MCPTokenByHash(_ context.Context, hash string) (*model.MCPToken, error) {
+	c := &s.cat
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.init()
+	for _, t := range c.tokens {
+		if t.Hash == hash {
+			cp := cloneToken(t)
+			return &cp, nil
+		}
+	}
+	return nil, notFound("mcp token", "hash")
+}
+
+func (s *Store) TouchMCPToken(_ context.Context, id int64, at time.Time) error {
+	c := &s.cat
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.init()
+	t, ok := c.tokens[id]
+	if !ok {
+		return notFound("mcp token", id)
+	}
+	t.LastUsedAt = &at
+	c.tokens[id] = t
+	return nil
+}
+
+func (s *Store) DeleteMCPToken(_ context.Context, id int64) error {
+	c := &s.cat
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.init()
+	if _, ok := c.tokens[id]; !ok {
+		return notFound("mcp token", id)
+	}
+	delete(c.tokens, id)
+	return nil
 }

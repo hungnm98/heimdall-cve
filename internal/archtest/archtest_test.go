@@ -23,7 +23,7 @@ var ports = map[string]bool{
 // foundation packages sit below the ports.
 var foundation = map[string]bool{
 	"model": true, "version": true, "registry": true, "plugin": true,
-	"secret": true, "httpx": true, "gitx": true, "config": true,
+	"secret": true, "httpx": true, "gitx": true, "config": true, "cache": true,
 }
 
 // entry points other than the CLI: HTTP API, MCP server, embedded web UI.

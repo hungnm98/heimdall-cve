@@ -14,6 +14,10 @@ import type {
   Job,
   JobEvent,
   JobRequest,
+  LoginInput,
+  MCPToken,
+  MCPTokenCreated,
+  MCPTokenInput,
   Meta,
   NotifierStatus,
   Repo,
@@ -22,6 +26,7 @@ import type {
   RepoReview,
   RepoReviewStatus,
   ScanRun,
+  Session,
   Severity,
   SourceStatus,
   Target,
@@ -82,6 +87,9 @@ class Db {
   sources: SourceStatus[] = [];
   notifiers: NotifierStatus[] = [];
   audit: AuditEntry[] = [];
+  /** Mock login (enabled, logged in as ACTOR at start). */
+  session: Session = { auth_enabled: true, username: ACTOR };
+  tokens: MCPToken[] = [];
   private listeners = new Map<number, Set<Listener>>();
   private timers: ReturnType<typeof setTimeout>[] = [];
   private seq = { target: 10, profile: 10, job: 100, event: 1000, run: 200, audit: 1000 };
@@ -105,6 +113,8 @@ class Db {
     this.sources = makeSources();
     this.notifiers = makeNotifiers();
     this.audit = makeAudit();
+    this.session = { auth_enabled: true, username: ACTOR };
+    this.tokens = makeTokens();
     this.seq = { target: 10, profile: 10, job: 100, event: 1000, run: 200, audit: 1000 };
     // Keep the latest run consistent with the current findings.
     // Trend converges on today's open findings: older runs had a few more.
@@ -139,6 +149,55 @@ class Db {
       providers: ["github"],
       auth_types: ["token", "app", "ssh"],
     };
+  }
+
+  // ---- session & MCP tokens ---------------------------------------------------
+
+  login(body: LoginInput): Session {
+    if (body.username !== ACTOR || body.password !== MOCK_PASSWORD) throw new MockProblem(401, "Login failed", "wrong username or password");
+    this.session = { auth_enabled: true, username: ACTOR };
+    return this.session;
+  }
+
+  createToken(body: MCPTokenInput): MCPTokenCreated {
+    const fields: Record<string, string> = {};
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(body.name ?? "")) fields.name = "1 to 64 letters, digits, '.', '_' or '-'";
+    else if (this.tokens.some((t) => t.name === body.name)) fields.name = "a token with this name exists";
+    if (!(body.expires_in_days >= 1 && body.expires_in_days <= 365)) fields.expires_in_days = "1 to 365";
+    if (Object.keys(fields).length) throw new MockProblem(400, "Invalid input", "one or more fields are invalid", fields);
+    const token = "hmcp_" + Array.from({ length: 43 }, () => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[Math.floor(Math.random() * 62)]).join("");
+    const now = Date.now();
+    const t: MCPToken = {
+      id: Math.max(0, ...this.tokens.map((x) => x.id)) + 1,
+      name: body.name,
+      prefix: token.slice(0, 11),
+      created_by: ACTOR,
+      created_at: iso(now),
+      expires_at: iso(now + body.expires_in_days * 86_400_000),
+      last_used_at: null,
+      revoked_at: null,
+      revoked_by: null,
+      status: "active",
+    };
+    this.tokens.unshift(t);
+    this.log("mcp_token.create", "mcp_token", String(t.id), { name: t.name, prefix: t.prefix, expires_at: t.expires_at });
+    return { ...t, token };
+  }
+
+  revokeToken(id: number): MCPToken {
+    const t = this.tokens.find((x) => x.id === id);
+    if (!t) throw new MockProblem(404, "Not found", `mcp token ${id} not found`);
+    if (t.status === "revoked") throw new MockProblem(409, "Conflict", `mcp token ${id} already revoked`);
+    Object.assign(t, { status: "revoked", revoked_at: iso(Date.now()), revoked_by: ACTOR });
+    this.log("mcp_token.revoke", "mcp_token", String(id), { name: t.name });
+    return t;
+  }
+
+  deleteToken(id: number) {
+    const t = this.tokens.find((x) => x.id === id);
+    if (!t) throw new MockProblem(404, "Not found", `mcp token ${id} not found`);
+    this.tokens = this.tokens.filter((x) => x.id !== id);
+    this.log("mcp_token.delete", "mcp_token", String(id), { name: t.name });
   }
 
   private log(action: string, object_type: string, object_id: string, details?: Record<string, unknown>) {
@@ -785,6 +844,22 @@ function glob(pattern: string, s: string) {
 function fingerprint(secret: string) {
   const h = hashId(secret);
   return `${h.slice(0, 8)}…${secret.trim().slice(-4)}`;
+}
+
+/** Password of the mock login (user ACTOR). */
+export const MOCK_PASSWORD = "heimdall-demo-pass";
+
+function makeTokens(): MCPToken[] {
+  const day = 86_400_000;
+  const now = Date.now();
+  return [
+    { id: 3, name: "claude-code-alice", prefix: "hmcp_Xa81kQ", created_by: ACTOR, created_at: iso(now - 3 * day),
+      expires_at: iso(now + 27 * day), last_used_at: iso(now - 3_600_000), revoked_at: null, revoked_by: null, status: "active" },
+    { id: 2, name: "old-laptop", prefix: "hmcp_Lq02Ve", created_by: ACTOR, created_at: iso(now - 20 * day),
+      expires_at: iso(now + 70 * day), last_used_at: iso(now - 6 * day), revoked_at: iso(now - 5 * day), revoked_by: ACTOR, status: "revoked" },
+    { id: 1, name: "ci-triage", prefix: "hmcp_p0Zr7d", created_by: ACTOR, created_at: iso(now - 40 * day),
+      expires_at: iso(now - 10 * day), last_used_at: iso(now - 11 * day), revoked_at: null, revoked_by: null, status: "expired" },
+  ];
 }
 
 export const db = new Db();
