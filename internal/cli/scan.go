@@ -125,7 +125,7 @@ func newReposCmd(g *globalFlags) *cobra.Command {
 				return err
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-			fmt.Fprintln(w, "TARGET\tREPO\tREF\tFLAGS")
+			fmt.Fprintln(w, "TARGET\tREPO\tREF\tPUSHED\tFLAGS")
 			var errs []error
 			for _, t := range sel {
 				p, err := a.Provider(t)
@@ -149,7 +149,11 @@ func newReposCmd(g *globalFlags) *cobra.Command {
 					if r.Fork {
 						flags = append(flags, "fork")
 					}
-					fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", t, r.FullName(), r.Ref, strings.Join(flags, ","))
+					pushed := "-"
+					if !r.PushedAt.IsZero() {
+						pushed = r.PushedAt.UTC().Format("2006-01-02 15:04")
+					}
+					fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", t, r.FullName(), r.Ref, pushed, strings.Join(flags, ","))
 				}
 			}
 			w.Flush()
