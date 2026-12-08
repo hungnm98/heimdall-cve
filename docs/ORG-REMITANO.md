@@ -2,6 +2,8 @@
 
 Ghi lại lần chạy thật read-only đầu tiên của Heimdall lên org `remitano` và tiến độ triage bằng AI agent qua MCP. Assessment của agent là **chưa xác minh**: không đổi `status`/`priority` của finding; muốn ẩn finding thì suppress (có lý do + hạn) trên web UI.
 
+Kế hoạch nâng Ruby < 3 / Rails < 8: [RUBY-RAILS-UPGRADE.md](RUBY-RAILS-UPGRADE.md).
+
 ## 1. Cấu hình target
 
 File `heimdall.yaml` (local, gitignored). Không có secret trong tài liệu này.

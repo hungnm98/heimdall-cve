@@ -1,0 +1,2438 @@
+[
+ {
+  "repo": "remitano/activeadmin_addons",
+  "kind": "gem",
+  "ruby_real": "2.7.4 (dev)",
+  "ruby_source": ".ruby-version",
+  "rails_real": "gemspec railties >=4.0,<5.0 (rails >=3.2,<5.0 in dev lock); dev lock 4.1.13",
+  "last_commit": "2022-02-23",
+  "deploy_signals": [],
+  "blockers": [
+   "gemspec caps railties <5.0",
+   "select2-rails ~>3.5.9",
+   "activeadmin dev dep old"
+  ],
+  "tests": "yes",
+  "effort": "M",
+  "recommendation": "gem-bump",
+  "path": "widen gemspec to railties >=6.1 (<9), activeadmin >=3; bump dev lockfile to Ruby 3.4/Rails 8.1",
+  "notes": "Check whether any app still pins it.",
+  "heimdall_mismatch": "Ruby 2.7.4 is dev-only .ruby-version"
+ },
+ {
+  "repo": "remitano/activeadmin_hstore_editor",
+  "kind": "gem",
+  "ruby_real": "2.7.3 (dev only)",
+  "ruby_source": ".tool-versions",
+  "rails_real": "gemspec railties >= 6.0 (dev lock 6.1.6.1)",
+  "last_commit": "2022-08-18",
+  "deploy_signals": [],
+  "blockers": [
+   "no tests",
+   "no upper bound; untested on activeadmin 3+/Rails 7+"
+  ],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Bump dev lockfile to Rails 8.1/Ruby 3.4; verify against activeadmin 3/4 (fork of wild-r gem); consider archiving if no app uses it",
+  "notes": "Library; only needed if consumed by an app (check activeadmin apps).",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/activeadmin_simplemde",
+  "kind": "gem",
+  "ruby_real": "2.7.1 (dev only)",
+  "ruby_source": ".tool-versions",
+  "rails_real": "gemspec activeadmin > 1.0 (dev lock railties 6.0.3.4, activeadmin 2.8.1)",
+  "last_commit": "2021-09-15",
+  "deploy_signals": [],
+  "blockers": [
+   "no tests (spec dir absent)",
+   "dev lock on activeadmin 2.x"
+  ],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Bump dev lockfile to Ruby 3.4/Rails 8.1/activeadmin 3.x; verify asset pipeline compat",
+  "notes": "Library; stale since 2021.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/after_commit_queue",
+  "kind": "gem",
+  "ruby_real": "unspecified",
+  "ruby_source": "no .ruby-version/gemspec ruby",
+  "rails_real": "gemspec activerecord >=3.0; dev lock 4.0.0",
+  "last_commit": "2021-09-15",
+  "deploy_signals": [],
+  "blockers": [
+   "dev lock Rails 4.0.0"
+  ],
+  "tests": "yes",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "regenerate dev lockfile on Rails 8.1/Ruby 3.4 and run tests",
+  "notes": "May be redundant with Rails 5+ after_commit semantics.",
+  "heimdall_mismatch": "Rails 4.0.0 is dev lockfile only"
+ },
+ {
+  "repo": "remitano/ai-portal",
+  "kind": "app",
+  "ruby_real": "3.3.4",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .ruby-version + Dockerfile",
+  "rails_real": "7.1.3.4",
+  "last_commit": "2024-10-04",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js"
+  ],
+  "blockers": [
+   "sprockets 3.7/sass-rails/coffee-rails/turbolinks",
+   "puma 4.3.12",
+   "load_defaults 7.0",
+   "1 serialize"
+  ],
+  "tests": "thin",
+  "effort": "M",
+  "recommendation": "archive",
+  "path": "Ruby 3.3.4->3.4; Rails 7.1->7.2->8.0->8.1 (load_defaults 7.0 stepwise)",
+  "notes": "No commit in 2y+ (2.2y); CircleCI/convox only, no explicit deploy job found. Confirm owner before spending effort.",
+  "heimdall_mismatch": "Heimdall saw no Ruby; real is 3.3.4 (EOL-ish 3.3 line, not 3.4)"
+ },
+ {
+  "repo": "remitano/aml-screening-portal",
+  "kind": "app",
+  "ruby_real": "3.2.0",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .ruby-version + Dockerfile",
+  "rails_real": "7.0.4.1",
+  "last_commit": "2025-08-10",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js",
+   "helm-chart",
+   "convox-to-k8s.js"
+  ],
+  "blockers": [
+   "activeadmin 2.13.1",
+   "devise 4.8.1",
+   "resque 1.27.4",
+   "puma 4.3.12",
+   "sprockets/sass-rails/turbolinks",
+   "load_defaults 6.0",
+   "1 serialize"
+  ],
+  "tests": "thin",
+  "effort": "L",
+  "recommendation": "confirm-owner",
+  "path": "Ruby 3.2.0->3.3->3.4; Rails 7.0->7.1->7.2->8.0->8.1; ActiveAdmin 2->3, devise->4.9, resque->2; load_defaults 6.0->8.1 stepwise",
+  "notes": "Helm/k8s present, last commit 2025-08. Likely a base-portal clone.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/anomaly-detection-portal",
+  "kind": "app",
+  "ruby_real": "3.2.0",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .ruby-version + Dockerfile",
+  "rails_real": "7.1.3.4",
+  "last_commit": "2025-02-09",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js",
+   ".github/workflows",
+   "Dockerfile.production",
+   "build-and-push-ecr.sh"
+  ],
+  "blockers": [
+   "mimemagic 0.4.3",
+   "rails-settings-cached 0.7.2",
+   "puma 4.3.12",
+   "sprockets/sass-rails/coffee-rails/turbolinks",
+   "load_defaults 6.0",
+   "1 serialize"
+  ],
+  "tests": "thin",
+  "effort": "M",
+  "recommendation": "confirm-owner",
+  "path": "Ruby 3.2.0->3.4; Rails 7.1->7.2->8.0->8.1; drop mimemagic; load_defaults 6.0->8.1 stepwise",
+  "notes": "Last commit 21 months ago; confirm still deployed.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/arbitrage",
+  "kind": "app",
+  "ruby_real": "2.6.6",
+  "ruby_source": "Gemfile.lock + Gemfile + .ruby-version + Dockerfile (all agree)",
+  "rails_real": "6.0.3.6",
+  "last_commit": "2021-08-04",
+  "deploy_signals": [
+   "convox.js",
+   "Dockerfile",
+   "clockwork.rb",
+   ".circleci"
+  ],
+  "blockers": [
+   "webpacker 4.3",
+   "sass-rails/sprockets",
+   "activeadmin 2.8.1",
+   "devise 4.7.3",
+   "rails-settings-cached 0.7.2",
+   "resque 1.27.4",
+   "Ruby 2.6 (kwargs)",
+   "YAML serialize x1"
+  ],
+  "tests": "yes (95 spec files)",
+  "effort": "L",
+  "recommendation": "confirm-owner",
+  "path": "Ruby 2.6.6->2.7->3.1->3.4; Rails 6.0->6.1->7.0->7.1->7.2->8.0->8.1; replace webpacker (jsbundling/shakapacker), activeadmin->3/4, devise>=4.9, resque->sidekiq/resque 2.x, settings gem; load_defaults 6.0 stepwise",
+  "notes": "No commits since 2021-08 (~3.3 yrs) but has convox/Dockerfile; likely dead - confirm whether still running before investing.",
+  "heimdall_mismatch": "none"
+ },
+ {
+  "repo": "remitano/asset_sync",
+  "kind": "fork",
+  "ruby_real": "unspecified",
+  "ruby_source": "none",
+  "rails_real": "gemspec activemodel (unbounded); Appraisals 3.1-4.0",
+  "last_commit": "2017-03-02",
+  "deploy_signals": [],
+  "blockers": [
+   "abandoned fork; Appraisals Rails 3.1-4.0",
+   "mime-types/fog-core old"
+  ],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "archive",
+  "path": "Use upstream asset_sync or drop; archive fork",
+  "notes": "Last commit 2017, no deploy signal, no Gemfile.lock.",
+  "heimdall_mismatch": "Rails 4.1.5 is an Appraisal gemfile only"
+ },
+ {
+  "repo": "remitano/auto-p2p-service",
+  "kind": "gem",
+  "ruby_real": "2.7.6",
+  "ruby_source": "dev only: .tool-versions + cimg/ruby:2.7.6 in CI",
+  "rails_real": "none (no Rails dep)",
+  "last_commit": "2024-03-01",
+  "deploy_signals": [
+   ".circleci (CI only)"
+  ],
+  "blockers": [],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Widen gemspec/required_ruby_version, bump dev lockfile + CI image to Ruby 3.4; test against Rails 8.1",
+  "notes": "Internal gem; Ruby only pinned for dev/CI.",
+  "heimdall_mismatch": "3.2 likely from a CI/other manifest; real pin is 2.7.6"
+ },
+ {
+  "repo": "remitano/auto-quoter",
+  "kind": "app",
+  "ruby_real": "2.7.3",
+  "ruby_source": "Gemfile.lock + Gemfile + .ruby-version + Dockerfile",
+  "rails_real": "6.1.3.2",
+  "last_commit": "2023-11-09",
+  "deploy_signals": [
+   "convox.js",
+   "Dockerfile",
+   "clockwork.rb",
+   ".circleci"
+  ],
+  "blockers": [
+   "config.autoloader = :classic (must move to zeitwerk)",
+   "webpacker 4.3",
+   "sass-rails/sprockets",
+   "activeadmin 2.9",
+   "sidekiq 6.5",
+   "Ruby 2.7 kwargs",
+   "YAML serialize x1",
+   "load_defaults 6.0"
+  ],
+  "tests": "yes (124 spec files)",
+  "effort": "L",
+  "recommendation": "upgrade",
+  "path": "Ruby 2.7.3->3.1->3.4; Rails 6.1->7.0 (zeitwerk first)->7.1->7.2->8.0->8.1; replace webpacker; activeadmin->3/4; sidekiq->7",
+  "notes": "Most recent app (2023-11); classic autoloader is the key early task.",
+  "heimdall_mismatch": "none"
+ },
+ {
+  "repo": "remitano/automate",
+  "kind": "app",
+  "ruby_real": "3.2.0",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .ruby-version + Dockerfile.production",
+  "rails_real": "7.0.7.2",
+  "last_commit": "2026-03-20",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js",
+   "Dockerfile.production"
+  ],
+  "blockers": [
+   "activeadmin 2.14",
+   "resque 1.27.4",
+   "sidekiq 6.5",
+   "sass-rails 5.1/sprockets 3.7/uglifier/coffee-rails",
+   "rails-settings-cached 0.7.2",
+   "load_defaults 6.1",
+   "1 serialize"
+  ],
+  "tests": "yes (44 specs)",
+  "effort": "L",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.2.0->3.3->3.4; Rails 7.0->7.1->7.2->8.0->8.1; ActiveAdmin 2->3, sidekiq 6->7, resque 1->2, replace sprockets/uglifier pipeline",
+  "notes": "Actively committed.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/automate-apk",
+  "kind": "tooling",
+  "ruby_real": "2.5.8",
+  "ruby_source": "Gemfile.lock + Gemfile ruby '2.5.8' + .tool-versions",
+  "rails_real": "none",
+  "last_commit": "2020-07-12",
+  "deploy_signals": [],
+  "blockers": [
+   "Ruby 2.5 EOL"
+  ],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "archive",
+  "path": "archive",
+  "notes": "Android APK reverse-engineering artifacts (13k files: smali/java); 2020, no deploy.",
+  "heimdall_mismatch": "Not a Rails app; mostly smali/Java"
+ },
+ {
+  "repo": "remitano/background-job-monitor",
+  "kind": "gem",
+  "ruby_real": "2.7.6",
+  "ruby_source": "dev only: .ruby-version + .tool-versions",
+  "rails_real": "none",
+  "last_commit": "2023-10-31",
+  "deploy_signals": [
+   ".github"
+  ],
+  "blockers": [],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Widen gemspec/required_ruby_version, bump dev lockfile + CI image to Ruby 3.4; test against Rails 8.1",
+  "notes": "Tiny gem, no specs.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/banking-apk",
+  "kind": "tooling",
+  "ruby_real": "2.4.5",
+  "ruby_source": "Gemfile.lock + .ruby-version",
+  "rails_real": "none",
+  "last_commit": "2021-02-26",
+  "deploy_signals": [
+   ".circleci (CI only)"
+  ],
+  "blockers": [
+   "Ruby 2.4 EOL"
+  ],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "archive",
+  "path": "archive",
+  "notes": "Bank Android APK RE workspace (64k files, smali/class).",
+  "heimdall_mismatch": "Not a Rails app"
+ },
+ {
+  "repo": "remitano/banking-apk-tpbank",
+  "kind": "tooling",
+  "ruby_real": "2.4.5",
+  "ruby_source": "Gemfile.lock + .ruby-version",
+  "rails_real": "none",
+  "last_commit": "2021-07-14",
+  "deploy_signals": [
+   "Dockerfile (android-sdk-vnc)",
+   "Procfile",
+   "supervisord.conf"
+  ],
+  "blockers": [
+   "Ruby 2.4 EOL",
+   "Android emulator worker image"
+  ],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "confirm-owner",
+  "path": "confirm owner: if TPBank worker still runs, move to Ruby 3.4 base image; else archive",
+  "notes": "APK worker (Procfile/Docker) but last commit 2021; probably dead.",
+  "heimdall_mismatch": "Not Rails; APK automation worker"
+ },
+ {
+  "repo": "remitano/banking-apk-vcb",
+  "kind": "tooling",
+  "ruby_real": "2.4.5",
+  "ruby_source": "Gemfile.lock + .ruby-version",
+  "rails_real": "none",
+  "last_commit": "2020-05-20",
+  "deploy_signals": [],
+  "blockers": [
+   "Ruby 2.4 EOL"
+  ],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "archive",
+  "path": "archive",
+  "notes": "APK RE workspace, 2020.",
+  "heimdall_mismatch": "Not a Rails app"
+ },
+ {
+  "repo": "remitano/banking-info",
+  "kind": "gem",
+  "ruby_real": "2.4.5",
+  "ruby_source": "dev only: .tool-versions (CI image circleci/ruby:2.6.3)",
+  "rails_real": "none",
+  "last_commit": "2026-11-12",
+  "deploy_signals": [
+   ".circleci",
+   ".github"
+  ],
+  "blockers": [
+   "dev pins Ruby 2.4.5"
+  ],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Widen gemspec/required_ruby_version, bump dev lockfile + CI image to Ruby 3.4; test against Rails 8.1",
+  "notes": "Active gem (commit this month); dev pins are far behind.",
+  "heimdall_mismatch": "Ruby 2.4.5 is only .tool-versions; gem has no Rails dep"
+ },
+ {
+  "repo": "remitano/base-portal",
+  "kind": "app",
+  "ruby_real": "3.2.0",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .ruby-version + Dockerfile",
+  "rails_real": "7.0.4.1",
+  "last_commit": "2023-05-10",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js"
+  ],
+  "blockers": [
+   "activeadmin 2.13.1",
+   "devise 4.8.1",
+   "resque 1.27.4",
+   "puma 4.3.12",
+   "sprockets/turbolinks",
+   "load_defaults 6.0"
+  ],
+  "tests": "thin (4 specs)",
+  "effort": "L",
+  "recommendation": "archive",
+  "path": "Template/base app; if kept: Ruby 3.2->3.4, Rails 7.0->8.1 stepwise",
+  "notes": "Last commit 3.5y ago; appears to be a scaffold other portals derive from. Archive or keep as template only.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/bitgo-approver-service",
+  "kind": "app",
+  "ruby_real": "3.2.8",
+  "ruby_source": "Gemfile.lock/Gemfile/.tool-versions/Dockerfile (ruby:3.2.8-alpine3.21)",
+  "rails_real": "7.2.1.2",
+  "last_commit": "2026-11-09",
+  "deploy_signals": [
+   "Dockerfile",
+   "convox.js",
+   ".circleci/config.yml"
+  ],
+  "blockers": [
+   "load_defaults 6.0 (lag)",
+   "sprockets/sassc/uglifier/coffee-rails/turbolinks asset stack",
+   "mimemagic in Gemfile",
+   "activeadmin+devise+cancancan",
+   "ddtrace",
+   "redis-rails",
+   "sidekiq-unique-jobs"
+  ],
+  "tests": "thin",
+  "effort": "M",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.2.8→3.3→3.4; Rails 7.2.1→7.2.latest→8.0→8.1; load_defaults 6.0→6.1→7.0→7.1→7.2→8.0→8.1 stepwise; drop mimemagic/uglifier/coffee-rails, check activeadmin 3.x compat with Rails 8",
+  "notes": "stale .ruby-version says 3.2.0 but Gemfile/.tool-versions/Dockerfile say 3.2.8 (source of truth); 15 spec files. Small service.",
+  "heimdall_mismatch": "Ruby list 3.2.0 is stale .ruby-version; real is 3.2.8"
+ },
+ {
+  "repo": "remitano/bitgo-listener-service",
+  "kind": "app",
+  "ruby_real": "3.2.8",
+  "ruby_source": "Gemfile.lock/Gemfile/.tool-versions/Dockerfile (ruby:3.2.8-alpine3.21)",
+  "rails_real": "7.2.1.2",
+  "last_commit": "2026-10-20",
+  "deploy_signals": [
+   "Dockerfile",
+   "convox.js",
+   ".circleci/config.yml"
+  ],
+  "blockers": [
+   "load_defaults 6.0 (lag)",
+   "sprockets/sassc/uglifier/coffee-rails/turbolinks asset stack",
+   "mimemagic in Gemfile",
+   "activeadmin+devise+cancancan",
+   "ddtrace",
+   "redis-rails",
+   "sidekiq-unique-jobs"
+  ],
+  "tests": "thin",
+  "effort": "M",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.2.8→3.3→3.4; Rails 7.2.1→7.2.latest→8.0→8.1; load_defaults 6.0→6.1→7.0→7.1→7.2→8.0→8.1 stepwise; drop mimemagic/uglifier/coffee-rails, check activeadmin 3.x compat with Rails 8",
+  "notes": "stale .ruby-version says 3.2.0 but Gemfile/.tool-versions/Dockerfile say 3.2.8 (source of truth); 31 spec files. ",
+  "heimdall_mismatch": "Ruby list 3.2.0 is stale .ruby-version; real is 3.2.8"
+ },
+ {
+  "repo": "remitano/bitgo-main-service",
+  "kind": "app",
+  "ruby_real": "3.2.8",
+  "ruby_source": "Gemfile.lock/Gemfile/.tool-versions/Dockerfile (ruby:3.2.8-alpine3.21)",
+  "rails_real": "7.2.1.2",
+  "last_commit": "2026-11-09",
+  "deploy_signals": [
+   "Dockerfile",
+   "convox.js",
+   ".circleci/config.yml"
+  ],
+  "blockers": [
+   "load_defaults 6.0 (lag)",
+   "sprockets/sassc/uglifier/coffee-rails/turbolinks asset stack",
+   "mimemagic in Gemfile",
+   "activeadmin+devise+cancancan",
+   "ddtrace",
+   "redis-rails",
+   "sidekiq-unique-jobs"
+  ],
+  "tests": "yes",
+  "effort": "M",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.2.8→3.3→3.4; Rails 7.2.1→7.2.latest→8.0→8.1; load_defaults 6.0→6.1→7.0→7.1→7.2→8.0→8.1 stepwise; drop mimemagic/uglifier/coffee-rails, check activeadmin 3.x compat with Rails 8",
+  "notes": "stale .ruby-version says 3.2.0 but Gemfile/.tool-versions/Dockerfile say 3.2.8 (source of truth); 84 spec files. Also rails-settings-cached and one before_filter use.",
+  "heimdall_mismatch": "Ruby list 3.2.0 is stale .ruby-version; real is 3.2.8"
+ },
+ {
+  "repo": "remitano/btc-wallet",
+  "kind": "app",
+  "ruby_real": "2.3.6",
+  "ruby_source": ".ruby-version (CI circleci/ruby:2.4.3; Dockerfile buildpack-deps:jessie)",
+  "rails_real": "4.2.10 (Gemfile.lock)",
+  "last_commit": "2020-07-13",
+  "deploy_signals": [
+   "convox.yml",
+   "Procfile",
+   "Dockerfile",
+   "deis/",
+   "CHECKS",
+   ".circleci"
+  ],
+  "blockers": [
+   "Rails 4.2 + Ruby 2.3",
+   "activeadmin 1.0.0",
+   "thin 1.7",
+   "sass-rails 5/sprockets 3",
+   "rack 1.6",
+   "resque 1.27",
+   "devise 4.3",
+   "before_filter in admin",
+   "pg 0.21",
+   "serialize YAML cols"
+  ],
+  "tests": "yes",
+  "effort": "XL",
+  "recommendation": "confirm-owner",
+  "path": "Ruby 2.3->2.7->3.1->3.4; Rails 4.2->5.0->5.1->5.2->6.0->6.1->7.0->7.1->7.2->8.0->8.1; or rewrite",
+  "notes": "Last commit 2020; likely superseded by fiat-wallet. Confirm deployed, else archive.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/capital_reporter",
+  "kind": "engine",
+  "ruby_real": "unspecified",
+  "ruby_source": "no pin",
+  "rails_real": "gemspec rails >=5.2 (no cap); dev lock 5.2.4.2",
+  "last_commit": "2022-09-21",
+  "deploy_signals": [
+   ".github"
+  ],
+  "blockers": [
+   "mimemagic 0.3.5 in dev lock (yanked)",
+   "coffee-rails/sass deps"
+  ],
+  "tests": "yes",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Replace sass/coffee-rails deps; regenerate dev lock on Rails 8.1/Ruby 3.4; run specs",
+  "notes": "Gemspec already open-ended.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/carrierwave_backgrounder",
+  "kind": "gem",
+  "ruby_real": "n/a (no required_ruby_version, no lock)",
+  "ruby_source": "gemspec",
+  "rails_real": "gemspec: rails > 6.0, < 8.1",
+  "last_commit": "2025-04-16",
+  "deploy_signals": [
+   ".github/workflows (gem-push)"
+  ],
+  "blockers": [
+   "gemspec caps rails < 8.1 (excludes 8.1)"
+  ],
+  "tests": "yes (9 specs)",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Widen gemspec to allow rails 8.1, add required_ruby_version, CI against Ruby 3.4/Rails 8.1",
+  "notes": "Fork/vendor of carrierwave_backgrounder gem; actually library, no deploy.",
+  "heimdall_mismatch": "Heimdall listed Ruby 3.0.0/3.2.2 and Rails 7.0.6 from CI/dev manifests; real is a range > 6.0 < 8.1"
+ },
+ {
+  "repo": "remitano/checklist",
+  "kind": "app",
+  "ruby_real": "2.7.3",
+  "ruby_source": "Gemfile.lock RUBY VERSION + Dockerfile FROM ruby:2.7.3 (.ruby-version/.tool-versions agree)",
+  "rails_real": "5.2.8.1",
+  "last_commit": "2023-07-21",
+  "deploy_signals": [
+   "convox.js",
+   "Dockerfile",
+   ".circleci",
+   "clockwork.rb"
+  ],
+  "blockers": [
+   "Ruby 2.7 EOL",
+   "Rails 5.2 EOL",
+   "pg 0.19",
+   "puma 3.12",
+   "resque 1.27",
+   "activeadmin 2.9 -> 3+",
+   "rails-settings-cached 0.6.5",
+   "uglifier/sprockets/coffee-rails"
+  ],
+  "tests": "thin",
+  "effort": "L",
+  "recommendation": "upgrade",
+  "path": "Ruby 2.7.3->3.1->3.4; Rails 5.2->6.0->6.1->7.0->7.1->7.2->8.0->8.1; load_defaults step by step; activeadmin 2->3; pg 1.x",
+  "notes": "Latest commit 2023; ~41 spec/test files.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/cloudformation",
+  "kind": "tooling",
+  "ruby_real": "2.7.6",
+  "ruby_source": "dev only: .tool-versions",
+  "rails_real": "none",
+  "last_commit": "2023-06-26",
+  "deploy_signals": [],
+  "blockers": [],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "confirm-owner",
+  "path": "confirm owner; Ruby only generates CFN templates (print_command); bump .tool-versions or archive",
+  "notes": "Mostly CloudFormation yml with small Ruby generators; no deploy pipeline in repo.",
+  "heimdall_mismatch": "Infra repo, not a Ruby app"
+ },
+ {
+  "repo": "remitano/coin-address-validators",
+  "kind": "gem",
+  "ruby_real": "2.7.1",
+  "ruby_source": "dev only: .tool-versions + cimg/ruby:2.7.1",
+  "rails_real": "none",
+  "last_commit": "2025-06-23",
+  "deploy_signals": [
+   ".circleci",
+   ".github",
+   "build-and-publish.sh"
+  ],
+  "blockers": [],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Widen gemspec/required_ruby_version, bump dev lockfile + CI image to Ruby 3.4; test against Rails 8.1",
+  "notes": "Published gem; 2 spec files.",
+  "heimdall_mismatch": "2.7.7 not found; only 2.7.1"
+ },
+ {
+  "repo": "remitano/coin-wallet-audit",
+  "kind": "app",
+  "ruby_real": "3.1.2",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .ruby-version + Dockerfile (a second Dockerfile layer uses ruby:2.7.6)",
+  "rails_real": "7.0.3.1",
+  "last_commit": "2024-04-24",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js",
+   "Procfile",
+   "build-and-push-ecr.sh"
+  ],
+  "blockers": [
+   "activeadmin 2.13.1",
+   "mimemagic 0.3.10 (yanked)",
+   "resque 1.27.4",
+   "puma 4.3.12",
+   "sprockets/sass-rails/coffee-rails/turbolinks/uglifier",
+   "load_defaults 6.1",
+   "2 serialize"
+  ],
+  "tests": "yes (610 specs)",
+  "effort": "L",
+  "recommendation": "archive",
+  "path": "If kept: Ruby 3.1->3.3->3.4; Rails 7.0->7.1->7.2->8.0->8.1",
+  "notes": "No commit in 2y+ (2.6y). Large spec suite makes upgrade feasible if revived.",
+  "heimdall_mismatch": "Ruby 2.7.6 appears only in a stray Dockerfile FROM; real 3.1.2"
+ },
+ {
+  "repo": "remitano/coin-wallet-v2",
+  "kind": "app",
+  "ruby_real": "3.3.5",
+  "ruby_source": "Gemfile.lock/Gemfile/.ruby-version/Dockerfile",
+  "rails_real": "7.2.1.1",
+  "last_commit": "2024-12-24",
+  "deploy_signals": [
+   "Dockerfile",
+   "convox.js",
+   ".circleci/config.yml"
+  ],
+  "blockers": [
+   "old patch Rails 7.2.1.1",
+   "sprockets-rails+sass-rails",
+   "ddtrace",
+   "activeadmin",
+   "sidekiq-unique-jobs"
+  ],
+  "tests": "yes",
+  "effort": "M",
+  "recommendation": "confirm-owner",
+  "path": "Ruby 3.3.5→3.4; Rails 7.2.1.1→7.2.latest→8.0→8.1; load_defaults already 7.2 (then 8.0, 8.1)",
+  "notes": "Last commit ~11 months ago; deploy config exists but no recent activity. Confirm owner still deploys it (possibly superseded by dax-coin-wallet).",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/cold-wallet-portal",
+  "kind": "app",
+  "ruby_real": "3.4.13",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .ruby-version + Dockerfile",
+  "rails_real": "7.0.4.1",
+  "last_commit": "2026-11-26",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js",
+   "helm-chart",
+   "convox-to-k8s.js",
+   ".circleci deploy jobs"
+  ],
+  "blockers": [
+   "activeadmin 2.13.1",
+   "devise 4.8.1",
+   "puma 4.3.12",
+   "sprockets/sass-rails/turbolinks",
+   "load_defaults 6.0"
+  ],
+  "tests": "yes (159 specs)",
+  "effort": "L",
+  "recommendation": "upgrade",
+  "path": "Ruby already 3.4.13; Rails 7.0->7.1->7.2->8.0->8.1 (ActiveAdmin 2->3 and devise->4.9 first); load_defaults 6.0->8.1 stepwise",
+  "notes": "Ruby is already ahead of Rails; Rails 7.0 is the blocker. Actively committed.",
+  "heimdall_mismatch": "Heimdall saw Ruby 3.2.0; real is 3.4.13"
+ },
+ {
+  "repo": "remitano/console",
+  "kind": "app",
+  "ruby_real": "3.3.12",
+  "ruby_source": "Gemfile.lock/Gemfile/.ruby-version/Dockerfile",
+  "rails_real": "7.2.3.2",
+  "last_commit": "2026-11-06",
+  "deploy_signals": [
+   "Dockerfile",
+   "helm-chart",
+   "convox.js",
+   ".circleci/config.yml",
+   "convox-to-k8s.js"
+  ],
+  "blockers": [
+   "webpacker (dead; migrate to jsbundling/shakapacker/importmap)",
+   "load_defaults 5.2 (very lagged)",
+   "sprockets-rails",
+   "resque",
+   "activeadmin",
+   "jquery-rails"
+  ],
+  "tests": "thin",
+  "effort": "M",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.3.12→3.4; Rails 7.2→8.0→8.1; replace webpacker; load_defaults 5.2→6.0→6.1→7.0→7.1→7.2→8.0→8.1 one at a time",
+  "notes": "24 spec files for 123 rb files. Near-twin of k8s-console.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/crypto-recovery",
+  "kind": "gem",
+  "ruby_real": "2.3.6",
+  "ruby_source": "dev only: .ruby-version",
+  "rails_real": "activesupport (unpinned)",
+  "last_commit": "2018-08-09",
+  "deploy_signals": [],
+  "blockers": [
+   "Ruby 2.3 EOL"
+  ],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "archive",
+  "path": "archive",
+  "notes": "Bitcoin suite gem, last touched 2018.",
+  "heimdall_mismatch": "Not Rails"
+ },
+ {
+  "repo": "remitano/crypto-wallet-coordinator",
+  "kind": "app",
+  "ruby_real": "3.3.13",
+  "ruby_source": "Gemfile.lock/Gemfile/.ruby-version/Dockerfile",
+  "rails_real": "7.2.4",
+  "last_commit": "2026-10-29",
+  "deploy_signals": [
+   "Dockerfile",
+   "convox.js",
+   ".circleci/config.yml"
+  ],
+  "blockers": [
+   "load_defaults 6.0",
+   "sprockets/sassc/uglifier/coffee-rails/turbolinks",
+   "mimemagic in Gemfile",
+   "activeadmin+devise",
+   "ddtrace",
+   "one before_filter",
+   "rails-settings-cached"
+  ],
+  "tests": "yes",
+  "effort": "M",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.3.13→3.4; Rails 7.2.4→8.0→8.1; load_defaults 6.0→...→8.0→8.1",
+  "notes": "75 specs.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/dax-admin-sso",
+  "kind": "app",
+  "ruby_real": "3.2.10",
+  "ruby_source": "Gemfile.lock/Gemfile/.ruby-version/Dockerfile",
+  "rails_real": "7.2.4",
+  "last_commit": "2026-10-30",
+  "deploy_signals": [
+   "Dockerfile",
+   "helm-chart",
+   "convox.js",
+   ".circleci/config.yml",
+   "Procfile",
+   ".github/workflows/ci.yml"
+  ],
+  "blockers": [
+   "thin server gem",
+   "sass-rails/uglifier/coffee-rails",
+   "load_defaults 6.1",
+   "activeadmin",
+   "resque+resque-web",
+   "devise-two-factor",
+   "opentelemetry"
+  ],
+  "tests": "yes",
+  "effort": "M",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.2.10→3.3→3.4; Rails 7.2.4→8.0→8.1; drop thin; load_defaults 6.1→...→8.1",
+  "notes": "96 specs.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/dax-coin-wallet",
+  "kind": "app",
+  "ruby_real": "3.4.13",
+  "ruby_source": "Gemfile.lock/Gemfile/.ruby-version/Dockerfile",
+  "rails_real": "7.2.1.2",
+  "last_commit": "2026-11-25",
+  "deploy_signals": [
+   "Dockerfile",
+   "helm-chart",
+   "convox.js",
+   ".circleci/config.yml",
+   "Procfile",
+   ".github/workflows/deploy-remi-dev.yml"
+  ],
+  "blockers": [
+   "load_defaults 7.0",
+   "activeadmin",
+   "sprockets/sassc/coffee-rails/turbolinks",
+   "sidekiq-unique-jobs",
+   "Rails patch 7.2.1.2 is old"
+  ],
+  "tests": "yes",
+  "effort": "M",
+  "recommendation": "upgrade",
+  "path": "Ruby already 3.4; Rails 7.2.1→7.2.latest→8.0→8.1; load_defaults 7.0→7.1→7.2→8.0→8.1",
+  "notes": "Large app (2100 rb, 677 specs); Ruby done, Rails hops remain.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/dax-key-portal",
+  "kind": "app",
+  "ruby_real": "3.4.13",
+  "ruby_source": "Gemfile.lock/Gemfile/.ruby-version/Dockerfile",
+  "rails_real": "7.2.3",
+  "last_commit": "2026-11-25",
+  "deploy_signals": [
+   "Dockerfile",
+   "helm-chart",
+   "convox.js",
+   ".circleci/config.yml",
+   ".github/workflows/deploy-remi-dev.yml"
+  ],
+  "blockers": [],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "upgrade",
+  "path": "Ruby already 3.4; Rails 7.2.3→8.0→8.1; load_defaults 7.2→8.0→8.1",
+  "notes": "Small clean app, importmap, few gems.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/dax-kyc-service",
+  "kind": "app",
+  "ruby_real": "3.2.11",
+  "ruby_source": "Gemfile.lock/Gemfile/.ruby-version/Dockerfile",
+  "rails_real": "7.2.3.2",
+  "last_commit": "2026-10-30",
+  "deploy_signals": [
+   "Dockerfile",
+   "helm-chart",
+   "convox.js",
+   ".circleci/config.yml",
+   "Procfile",
+   ".github/workflows/deploy-remi-dev.yml"
+  ],
+  "blockers": [
+   "load_defaults 6.0",
+   "activeadmin",
+   "sass-rails/turbolinks",
+   "resque and sidekiq both present",
+   "rails-settings-cached"
+  ],
+  "tests": "yes",
+  "effort": "M",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.2.11→3.3→3.4; Rails 7.2.3→8.0→8.1; load_defaults 6.0→...→8.1",
+  "notes": "129 specs, 524 rb files.",
+  "heimdall_mismatch": "Ruby list 3.2.8 is likely a CI image; real is 3.2.11"
+ },
+ {
+  "repo": "remitano/dax-portal-connectors",
+  "kind": "gem",
+  "ruby_real": "2.7.6",
+  "ruby_source": "dev only: .ruby-version + .tool-versions + cimg/ruby:2.7.6",
+  "rails_real": "gemspec activesupport > 7.0, <= 8.0.2",
+  "last_commit": "2026-11-07",
+  "deploy_signals": [
+   ".circleci",
+   ".github"
+  ],
+  "blockers": [
+   "activesupport cap <= 8.0.2 excludes 8.1",
+   "dev Ruby 2.7.6 while activesupport 7+ requires Ruby >= 2.7"
+  ],
+  "tests": "yes",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Raise AS cap to < 8.2 (or <= 8.1.x), set required_ruby_version >= 3.2, bump dev/CI Ruby to 3.4, run 103 spec files",
+  "notes": "Active gem. Gemspec already allows Rails 7/8.0 AS.",
+  "heimdall_mismatch": "Rails not a direct dep; AS range is 7.0-8.0.2"
+ },
+ {
+  "repo": "remitano/dax-verify-portal",
+  "kind": "app",
+  "ruby_real": "3.2.10",
+  "ruby_source": "Gemfile.lock/Gemfile/.ruby-version/Dockerfile",
+  "rails_real": "7.2.4",
+  "last_commit": "2026-10-30",
+  "deploy_signals": [
+   "Dockerfile",
+   "helm-chart",
+   "convox.js",
+   ".circleci/config.yml",
+   "Procfile",
+   ".github/workflows/deploy-remi-dev.yml"
+  ],
+  "blockers": [
+   "load_defaults 6.0",
+   "sass-rails/uglifier/coffee-rails",
+   "activeadmin",
+   "resque-scheduler/retry",
+   "rails-settings-cached"
+  ],
+  "tests": "yes",
+  "effort": "M",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.2.10→3.3→3.4; Rails 7.2.4→8.0→8.1; load_defaults 6.0→...→8.1",
+  "notes": "161 specs.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/exchange-listener",
+  "kind": "app",
+  "ruby_real": "2.5.8",
+  "ruby_source": "Gemfile.lock + Gemfile + Dockerfile.production",
+  "rails_real": "6.1.1 (railties/activesupport only; karafka consumer, no full rails app)",
+  "last_commit": "2021-03-01",
+  "deploy_signals": [
+   "convox.js",
+   "Dockerfile.production",
+   "build-and-push-ecr.sh",
+   ".circleci"
+  ],
+  "blockers": [
+   "Ruby 2.5",
+   "karafka old",
+   "few tests (20)"
+  ],
+  "tests": "thin",
+  "effort": "M",
+  "recommendation": "confirm-owner",
+  "path": "Ruby 2.5.8->2.7->3.1->3.4; activesupport 6.1->7.x->8.1; karafka major upgrades",
+  "notes": "No commits in ~3.7 yrs; copy of it exists inside liquidity repo (exchange-listener dir). Likely archive.",
+  "heimdall_mismatch": "Rails: actually only activesupport/railties pieces, not a Rails app"
+ },
+ {
+  "repo": "remitano/fiat-wallet",
+  "kind": "app",
+  "ruby_real": "2.6.6",
+  "ruby_source": "Gemfile.lock RUBY VERSION + Dockerfile.production FROM ruby:2.6.6-stretch",
+  "rails_real": "4.2.10",
+  "last_commit": "2022-02-14",
+  "deploy_signals": [
+   "Dockerfile.production",
+   "convox.js",
+   "heroku.yml",
+   "clockwork.rb"
+  ],
+  "blockers": [
+   "Rails 4.2 + Ruby 2.6",
+   "activeadmin 1.0.0",
+   "quiet_assets",
+   "mimemagic 0.4.3 (yanked)",
+   "thin",
+   "sass-rails 5/sprockets 3/turbolinks 5",
+   "rack 1.6",
+   "pg 0.20",
+   "before_filter",
+   "serialize YAML",
+   "stretch image EOL"
+  ],
+  "tests": "yes",
+  "effort": "XL",
+  "recommendation": "upgrade",
+  "path": "Ruby 2.6.6->2.7->3.1->3.4; Rails 4.2->5.0->5.1->5.2->6.0->6.1->7.0->7.1->7.2->8.0->8.1; consider rewrite",
+  "notes": "Largest repo (806 files, 159 test files); real wallet service, last commit 2022. Confirm still deployed with owner.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/fix-db-schema-conflicts",
+  "kind": "gem",
+  "ruby_real": "unspecified; gemspec required_ruby ~>2.0 (blocks Ruby 3)",
+  "ruby_source": "gemspec",
+  "rails_real": "no rails dependency in repo (Heimdall's 4.2.5.2 not found)",
+  "last_commit": "2019-02-12",
+  "deploy_signals": [],
+  "blockers": [
+   "required_ruby_version ~> 2.0 rejects Ruby 3"
+  ],
+  "tests": "yes",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Loosen required_ruby_version to >=2.7; test on 3.4; or use upstream gem",
+  "notes": "Fork of upstream; no lockfile.",
+  "heimdall_mismatch": "No Gemfile.lock; Rails 4.2.5.2 not in repo files"
+ },
+ {
+  "repo": "remitano/format-fiat-amount",
+  "kind": "gem",
+  "ruby_real": "2.5.8",
+  "ruby_source": "dev only: .tool-versions + circleci/ruby:2.5.8",
+  "rails_real": "none",
+  "last_commit": "2020-06-19",
+  "deploy_signals": [
+   ".circleci"
+  ],
+  "blockers": [
+   "Ruby 2.5 EOL"
+  ],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "archive",
+  "path": "archive (or gem-bump if JS dist still consumed)",
+  "notes": "Ruby + JS port of fiat amount formatter, 2020.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/go",
+  "kind": "tooling",
+  "ruby_real": "2.5.8",
+  "ruby_source": "Gemfile.lock + Gemfile ruby '2.5.8'",
+  "rails_real": "none",
+  "last_commit": "2024-11-05",
+  "deploy_signals": [
+   ".circleci"
+  ],
+  "blockers": [],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "confirm-owner",
+  "path": "confirm owner; primarily a Go monorepo (1821 .go files); Ruby is only Gemfile for tooling/scripts",
+  "notes": "Gopher: Go services (advertisement, amm, lending, mlm...). Ruby side-tooling only.",
+  "heimdall_mismatch": "Not a Ruby project; Go with a stray Gemfile"
+ },
+ {
+  "repo": "remitano/grape-cache",
+  "kind": "fork",
+  "ruby_real": "2.7.6",
+  "ruby_source": "dev only: .ruby-version",
+  "rails_real": "grape + activesupport (unpinned)",
+  "last_commit": "2025-03-05",
+  "deploy_signals": [
+   ".github"
+  ],
+  "blockers": [
+   "upstream README says maintainer abandoned it"
+  ],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "confirm-owner",
+  "path": "confirm owner: fork of upstream grape-cache; replace with upstream or rack-cache if still needed, else archive",
+  "notes": "Fork of abandoned gem.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/gtbank",
+  "kind": "gem",
+  "ruby_real": "2.4.3",
+  "ruby_source": "dev only: .ruby-version",
+  "rails_real": "activesupport (unpinned)",
+  "last_commit": "2020-08-18",
+  "deploy_signals": [],
+  "blockers": [
+   "Ruby 2.4 EOL"
+  ],
+  "tests": "yes",
+  "effort": "S",
+  "recommendation": "archive",
+  "path": "archive",
+  "notes": "Bank API wrapper gem, 2020, no CI.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/http_compact_log",
+  "kind": "gem",
+  "ruby_real": "2.5.8",
+  "ruby_source": "dev only: .tool-versions; gemspec required_ruby_version >= 2.4.3",
+  "rails_real": "none",
+  "last_commit": "2021-09-17",
+  "deploy_signals": [
+   ".circleci",
+   ".github"
+  ],
+  "blockers": [],
+  "tests": "yes",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Widen gemspec/required_ruby_version, bump dev lockfile + CI image to Ruby 3.4; test against Rails 8.1",
+  "notes": "Log formatter gem.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/img",
+  "kind": "app",
+  "ruby_real": "2.6.3",
+  "ruby_source": "Gemfile.lock + Gemfile + .ruby-version + Dockerfile",
+  "rails_real": "6.0.3.7",
+  "last_commit": "2025-03-11",
+  "deploy_signals": [
+   "convox.js",
+   "Dockerfile",
+   "build-and-push-ecr.sh",
+   ".circleci"
+  ],
+  "blockers": [
+   "mimemagic 0.4.3 (yanked)",
+   "thin 1.8.1",
+   "activeadmin 2.8.1",
+   "devise 4.7.3",
+   "Ruby 2.6",
+   "load_defaults 5.2"
+  ],
+  "tests": "thin (16 spec files)",
+  "effort": "L",
+  "recommendation": "upgrade",
+  "path": "Ruby 2.6.3->2.7->3.1->3.4; Rails 6.0->6.1->7.0->7.1->7.2->8.0->8.1; mimemagic->marcel; thin->puma; devise>=4.9; load_defaults 5.2 stepwise",
+  "notes": "Recent commit (2025-03) so alive. Thin test coverage raises risk.",
+  "heimdall_mismatch": "none"
+ },
+ {
+  "repo": "remitano/international-banking",
+  "kind": "gem",
+  "ruby_real": "2.4.3",
+  "ruby_source": "dev only: .ruby-version",
+  "rails_real": "activesupport (unpinned)",
+  "last_commit": "2020-08-18",
+  "deploy_signals": [],
+  "blockers": [
+   "Ruby 2.4 EOL"
+  ],
+  "tests": "yes",
+  "effort": "S",
+  "recommendation": "archive",
+  "path": "archive",
+  "notes": "Bank wrappers gem, 2020.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/k8s-console",
+  "kind": "app",
+  "ruby_real": "3.3.12",
+  "ruby_source": "Gemfile.lock/Gemfile/.ruby-version/Dockerfile",
+  "rails_real": "7.2.3.2",
+  "last_commit": "2026-11-10",
+  "deploy_signals": [
+   "Dockerfile",
+   "helm-chart",
+   "convox.js",
+   ".circleci/config.yml",
+   ".github/workflows/deploy-remi-dev.yml",
+   "deploy-remi-prod.yml"
+  ],
+  "blockers": [
+   "webpacker (dead)",
+   "load_defaults 5.2",
+   "sprockets-rails",
+   "resque",
+   "activeadmin"
+  ],
+  "tests": "thin",
+  "effort": "M",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.3.12→3.4; Rails 7.2→8.0→8.1; replace webpacker; load_defaults 5.2→...→8.1",
+  "notes": "Near-twin of console (same Gemfile shape); do both together.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/keeper",
+  "kind": "app",
+  "ruby_real": "3.3.14",
+  "ruby_source": "Gemfile.lock/Gemfile/.ruby-version/Dockerfile",
+  "rails_real": "7.2.3.2",
+  "last_commit": "2026-11-20",
+  "deploy_signals": [
+   "Dockerfile",
+   "helm-chart",
+   "convox.js",
+   ".circleci/config.yml"
+  ],
+  "blockers": [
+   "thin",
+   "sass-rails/coffee-rails",
+   "resque stack",
+   "activeadmin",
+   "ddtrace",
+   "one before_filter"
+  ],
+  "tests": "yes",
+  "effort": "M",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.3.14→3.4; Rails 7.2.3→8.0→8.1; load_defaults 7.2→8.0→8.1",
+  "notes": "73 specs.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/key-portal-audit",
+  "kind": "app",
+  "ruby_real": "3.1.2",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .tool-versions + Dockerfile (.ruby-version says 3.2.2, inconsistent)",
+  "rails_real": "7.0.8",
+  "last_commit": "2024-04-24",
+  "deploy_signals": [
+   "convox.js"
+  ],
+  "blockers": [
+   "small gem set, no activeadmin/sprockets",
+   "load_defaults 7.0"
+  ],
+  "tests": "thin (16 specs)",
+  "effort": "M",
+  "recommendation": "archive",
+  "path": "If kept: align Ruby to 3.4 (3.1->3.3->3.4); Rails 7.0->7.1->7.2->8.0->8.1",
+  "notes": "No commit in 2y+ and no CI config. Clean dependency set so easy revival.",
+  "heimdall_mismatch": "Heimdall listed 3.1.2 and 3.2.2; Gemfile/lock/Docker say 3.1.2, .ruby-version says 3.2.2"
+ },
+ {
+  "repo": "remitano/kyc-sdk",
+  "kind": "non-ruby",
+  "ruby_real": "none",
+  "ruby_source": "no Ruby; .tool-versions has nodejs/java/yarn only",
+  "rails_real": "none",
+  "last_commit": "2025-06-11",
+  "deploy_signals": [
+   ".github (Build and deploy)"
+  ],
+  "blockers": [],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "upgrade",
+  "path": "n/a for Ruby/Rails (TypeScript React Native SDK)",
+  "notes": "TS/RN SDK.",
+  "heimdall_mismatch": "Not Ruby at all; Ruby 2.7.4/2.7.6 likely from CI or elsewhere"
+ },
+ {
+  "repo": "remitano/kyc-service",
+  "kind": "app",
+  "ruby_real": "3.2.11",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .ruby-version + Dockerfile",
+  "rails_real": "7.0.4.3",
+  "last_commit": "2026-09-22",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js",
+   "build-and-push-ecr.sh"
+  ],
+  "blockers": [
+   "activeadmin 2.13.1",
+   "carrierwave 1.3.3",
+   "sidekiq 5.2.9",
+   "resque 1.27.4",
+   "puma 4.3.12",
+   "sprockets/sass-rails/turbolinks",
+   "load_defaults 6.0",
+   "1 serialize"
+  ],
+  "tests": "yes (44 specs)",
+  "effort": "L",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.2.11->3.3->3.4; Rails 7.0->7.1->7.2->8.0->8.1; carrierwave 1->3, sidekiq 5->7, ActiveAdmin 2->3",
+  "notes": "Active. Old sidekiq/carrierwave are the biggest risks.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/lambda-aws-cloudwatch",
+  "kind": "script",
+  "ruby_real": "2.7.3",
+  "ruby_source": "Gemfile.lock + Gemfile ruby '~> 2.7.0' + .tool-versions",
+  "rails_real": "none",
+  "last_commit": "2023-04-01",
+  "deploy_signals": [
+   "template.yaml (SAM)",
+   "deploy.sh"
+  ],
+  "blockers": [
+   "AWS Lambda ruby2.7 runtime EOL: needs ruby3.3/3.4 runtime"
+  ],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "confirm-owner",
+  "path": "confirm owner; if live, change SAM Runtime to ruby3.4, bump Gemfile ruby, redeploy",
+  "notes": "SAM Lambda, 3 rb files.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/lambda-vivifyscrum",
+  "kind": "script",
+  "ruby_real": "2.5.0",
+  "ruby_source": "dev only: .ruby-version (Gemfile.lock present)",
+  "rails_real": "none",
+  "last_commit": "2021-09-02",
+  "deploy_signals": [
+   "template.yaml (SAM)",
+   "deploy.sh"
+  ],
+  "blockers": [
+   "Lambda ruby2.5 runtime long EOL"
+  ],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "archive",
+  "path": "archive unless owner confirms Lambda is still running",
+  "notes": "SAM Lambda, 2021.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/liquidity",
+  "kind": "app",
+  "ruby_real": "2.7.3",
+  "ruby_source": "Gemfile.lock + Gemfile + .ruby-version + Dockerfile",
+  "rails_real": "6.0.3.7",
+  "last_commit": "2023-02-21",
+  "deploy_signals": [
+   "convox.js",
+   "Procfile",
+   "Dockerfile",
+   "clockwork.rb",
+   ".circleci"
+  ],
+  "blockers": [
+   "sprockets 3.7/sass-rails 5.1 + bower",
+   "activeadmin 2.9",
+   "resque 1.27",
+   "devise 4.8",
+   "rails-settings-cached 2.5",
+   "Ruby 2.7 kwargs",
+   "YAML serialize x1"
+  ],
+  "tests": "yes (73 spec files)",
+  "effort": "L",
+  "recommendation": "confirm-owner",
+  "path": "Ruby 2.7.3->3.1->3.4; Rails 6.0->6.1->7.0->7.1->7.2->8.0->8.1; drop bower, modernise assets, activeadmin->3/4",
+  "notes": "Last commit ~2.8 yrs ago but has deploy config; confirm still running. Embeds exchange-listener dir.",
+  "heimdall_mismatch": "none"
+ },
+ {
+  "repo": "remitano/mail-server",
+  "kind": "app",
+  "ruby_real": "2.7.6",
+  "ruby_source": "Gemfile.lock + Gemfile ruby '2.7.6' + .ruby-version",
+  "rails_real": "none (plain Ruby TCP/SMTP server)",
+  "last_commit": "2023-12-22",
+  "deploy_signals": [
+   "Procfile (dokku)",
+   ".circleci"
+  ],
+  "blockers": [
+   "Ruby 2.7 EOL"
+  ],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "confirm-owner",
+  "path": "confirm owner; if live (dokku-haproxy port 25), Ruby 2.7.6 -> 3.4 (check gem deps like mail/eventmachine)",
+  "notes": "Non-Rails dokku-deployed SMTP receiver, 9 spec files.",
+  "heimdall_mismatch": "No Rails; Ruby 2.7.6 is real for production"
+ },
+ {
+  "repo": "remitano/maps",
+  "kind": "tooling",
+  "ruby_real": "2.4.5",
+  "ruby_source": "Gemfile.lock + .ruby-version",
+  "rails_real": "none",
+  "last_commit": "2020-02-19",
+  "deploy_signals": [
+   ".circleci (mermaid->pdf publish)"
+  ],
+  "blockers": [
+   "Ruby 2.4 EOL"
+  ],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "archive",
+  "path": "archive",
+  "notes": "Mermaid diagram sources (37 .mmd).",
+  "heimdall_mismatch": "Not a Ruby project, docs repo"
+ },
+ {
+  "repo": "remitano/matching-engine",
+  "kind": "gem",
+  "ruby_real": "2.7.6",
+  "ruby_source": "dev only: .tool-versions (.ruby-version says 2.4.3, conflicting); CI cimg/ruby:2.7.6",
+  "rails_real": "none",
+  "last_commit": "2025-06-30",
+  "deploy_signals": [
+   ".circleci"
+  ],
+  "blockers": [
+   "conflicting .ruby-version 2.4.3 vs .tool-versions 2.7.6"
+  ],
+  "tests": "yes",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Widen gemspec/required_ruby_version, bump dev lockfile + CI image to Ruby 3.4; test against Rails 8.1; delete stale .ruby-version",
+  "notes": "Redis/Lua client gem for matching engine; 77 spec/test files.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/mesh-banking",
+  "kind": "app",
+  "ruby_real": "3.3.14",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .ruby-version + Dockerfile.production",
+  "rails_real": "8.1.4",
+  "last_commit": "2026-11-26",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js",
+   "Dockerfile.production",
+   "build-and-push-ecr.sh"
+  ],
+  "blockers": [
+   "load_defaults 6.0 (should step to 8.1)",
+   "mimemagic 0.3.10 in lock",
+   "resque 1.27.4",
+   "rails-settings-cached 0.7.2",
+   "sprockets/sass-rails/coffee-rails/turbolinks/uglifier",
+   "3 serialize (check Psych permitted classes)"
+  ],
+  "tests": "yes (342 specs)",
+  "effort": "S",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.3.14->3.4; step load_defaults 6.0->8.1; clean old gems",
+  "notes": "Already on Rails 8.1.4 (supported line). Only Ruby 3.4 and load_defaults left.",
+  "heimdall_mismatch": "Heimdall saw Ruby 2.7.8 / Rails 7.0.3.1 (stale); real is Ruby 3.3.14 / Rails 8.1.4"
+ },
+ {
+  "repo": "remitano/messenger-portal",
+  "kind": "app",
+  "ruby_real": "2.6.6",
+  "ruby_source": "Gemfile.lock + Gemfile + Dockerfile",
+  "rails_real": "6.0.3.6",
+  "last_commit": "2024-11-22",
+  "deploy_signals": [
+   "convox.js",
+   "Dockerfile",
+   "clockwork.rb",
+   ".circleci"
+  ],
+  "blockers": [
+   "webpacker 4.2",
+   "activeadmin 2.7",
+   "devise 4.7.1",
+   "rails-settings-cached 0.7.2",
+   "resque 1.27",
+   "sass-rails/sprockets",
+   "Ruby 2.6",
+   "YAML serialize x1"
+  ],
+  "tests": "yes (55 spec files)",
+  "effort": "L",
+  "recommendation": "upgrade",
+  "path": "Ruby 2.6.6->2.7->3.1->3.4; Rails 6.0->6.1->7.0->7.1->7.2->8.0->8.1; replace webpacker; activeadmin->3/4; devise>=4.9; load_defaults 6.0 stepwise",
+  "notes": "Commit within last year; treat as alive.",
+  "heimdall_mismatch": "none"
+ },
+ {
+  "repo": "remitano/microtraining",
+  "kind": "app",
+  "ruby_real": "2.7.6",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .tool-versions + Dockerfile (.ruby-version says 2.4.3, stale)",
+  "rails_real": "7.0.3.1",
+  "last_commit": "2024-09-17",
+  "deploy_signals": [
+   "circleci",
+   "convox.js",
+   "Procfile",
+   "build-and-push-ecr.sh"
+  ],
+  "blockers": [
+   "Ruby 2.7",
+   "webpacker 5.4.3",
+   "thin 1.8.1",
+   "activeadmin 2.13.1",
+   "resque 1.27.4",
+   "sprockets/sass-rails/coffee-rails/turbolinks/uglifier",
+   "load_defaults 7.0"
+  ],
+  "tests": "yes (87 specs)",
+  "effort": "L",
+  "recommendation": "archive",
+  "path": "If kept: Ruby 2.7.6->3.1->3.4; replace webpacker; Rails 7.0->7.1->7.2->8.0->8.1",
+  "notes": "No commit in 2y+ (2.2y); on Ruby 2.7 and webpacker.",
+  "heimdall_mismatch": "Heimdall listed 2.4.3 (stale .ruby-version); real is 2.7.6"
+ },
+ {
+  "repo": "remitano/mobile-app",
+  "kind": "app",
+  "ruby_real": "2.7.3",
+  "ruby_source": "dev only: .ruby-version + Gemfile.lock (fastlane/cocoapods tooling)",
+  "rails_real": "none",
+  "last_commit": "2022-09-23",
+  "deploy_signals": [
+   ".circleci (fastlane/codepush)"
+  ],
+  "blockers": [
+   "React Native 0.6x era app; Ruby only for fastlane/cocoapods"
+  ],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "confirm-owner",
+  "path": "confirm owner: legacy RN app; likely superseded by remitano-lite",
+  "notes": "React Native mobile app; Ruby is build tooling only.",
+  "heimdall_mismatch": "Not a Ruby project; Ruby is fastlane tooling"
+ },
+ {
+  "repo": "remitano/multisig-portal",
+  "kind": "app",
+  "ruby_real": "3.1.2",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .tool-versions + Dockerfile (.ruby-version says 3.2.2, inconsistent)",
+  "rails_real": "7.0.8",
+  "last_commit": "2025-02-21",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js",
+   ".github/workflows",
+   "build-and-push-ecr.sh"
+  ],
+  "blockers": [
+   "small gem set, no activeadmin/sprockets",
+   "load_defaults 7.0"
+  ],
+  "tests": "thin (18 specs)",
+  "effort": "M",
+  "recommendation": "confirm-owner",
+  "path": "Ruby 3.1.2->3.3->3.4; Rails 7.0->7.1->7.2->8.0->8.1",
+  "notes": "Sibling of key-portal-audit; clean deps. Last commit 21 months ago.",
+  "heimdall_mismatch": "Heimdall listed 3.1.2 and 3.2.2; Gemfile/lock/Docker say 3.1.2"
+ },
+ {
+  "repo": "remitano/name-comparator",
+  "kind": "gem",
+  "ruby_real": "2.6.10",
+  "ruby_source": "dev only: unclear (no .ruby-version; CI circleci/ruby:2.6.3)",
+  "rails_real": "none",
+  "last_commit": "2023-04-26",
+  "deploy_signals": [
+   ".circleci",
+   ".github"
+  ],
+  "blockers": [],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Widen gemspec/required_ruby_version, bump dev lockfile + CI image to Ruby 3.4; test against Rails 8.1",
+  "notes": "Name matching gem.",
+  "heimdall_mismatch": "2.6.10 not seen in repo files; CI uses 2.6.3"
+ },
+ {
+  "repo": "remitano/omniauth-sso",
+  "kind": "gem",
+  "ruby_real": "2.5.8",
+  "ruby_source": "dev only: .tool-versions; gemspec required_ruby_version >= 1.9.3",
+  "rails_real": "none (omniauth)",
+  "last_commit": "2026-10-19",
+  "deploy_signals": [
+   ".github"
+  ],
+  "blockers": [
+   "no Gemfile.lock; gemspec Ruby floor 1.9.3 too lax"
+  ],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Widen gemspec/required_ruby_version, bump dev lockfile + CI image to Ruby 3.4; test against Rails 8.1; set required_ruby_version >= 3.2",
+  "notes": "Active gem (Oct 2026). 5 spec files; installed in Rails projects as generator.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/onchain-risk-service",
+  "kind": "app",
+  "ruby_real": "3.2.8",
+  "ruby_source": "Gemfile.lock/Gemfile/.ruby-version/Dockerfile",
+  "rails_real": "7.2.2.2",
+  "last_commit": "2025-12-24",
+  "deploy_signals": [
+   "Dockerfile",
+   "helm-chart",
+   "convox.js",
+   ".circleci/config.yml"
+  ],
+  "blockers": [
+   "load_defaults 6.0",
+   "sass-rails/turbolinks",
+   "activeadmin",
+   "sidekiq-unique-jobs"
+  ],
+  "tests": "thin",
+  "effort": "M",
+  "recommendation": "confirm-owner",
+  "path": "Ruby 3.2.8→3.3→3.4; Rails 7.2.2→8.0→8.1; load_defaults 6.0→...→8.1",
+  "notes": "Last commit 11 months ago but full deploy config; confirm owner is still active.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/p2p-banking",
+  "kind": "app",
+  "ruby_real": "2.7.6",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .ruby-version + Dockerfile",
+  "rails_real": "7.0.3.1",
+  "last_commit": "2024-07-24",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js",
+   "Dockerfile.production",
+   "build-and-push-ecr.sh"
+  ],
+  "blockers": [
+   "Ruby 2.7",
+   "mimemagic 0.3.10 (yanked)",
+   "activeadmin 2.13.1",
+   "resque 1.27.4",
+   "rails-settings-cached 0.6.5",
+   "sprockets/sass-rails/coffee-rails/turbolinks/uglifier",
+   "load_defaults 6.0",
+   "3 serialize"
+  ],
+  "tests": "yes (241 specs)",
+  "effort": "L",
+  "recommendation": "archive",
+  "path": "If kept: Ruby 2.7.6->3.1->3.3->3.4; Rails 7.0->7.1->7.2->8.0->8.1",
+  "notes": "No commit in 2y+ (2.3y). Mesh-banking family; mesh-banking already moved to Rails 8.1 and can be the reference.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/pamo-be",
+  "kind": "app",
+  "ruby_real": "3.2.0",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .ruby-version + Dockerfile",
+  "rails_real": "7.1.3.4",
+  "last_commit": "2026-03-23",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js",
+   ".github/workflows",
+   "Dockerfile.production",
+   "build-and-push-ecr.sh"
+  ],
+  "blockers": [
+   "mimemagic 0.4.3",
+   "activeadmin 3.2.2 (ok)",
+   "resque 2.6",
+   "sidekiq 7.2",
+   "puma 4.3.12",
+   "sprockets/sass-rails/coffee-rails/turbolinks",
+   "load_defaults 6.0",
+   "3 serialize"
+  ],
+  "tests": "yes (377 specs)",
+  "effort": "M",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.2.0->3.3->3.4; Rails 7.1->7.2->8.0->8.1; load_defaults 6.0->8.1 stepwise",
+  "notes": "Active, good coverage, modern admin/sidekiq.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/pamo-fe",
+  "kind": "non-ruby",
+  "ruby_real": "3.2.0",
+  "ruby_source": "Gemfile.lock + Gemfile ruby '3.2.0' + .tool-versions (fastlane for mobile)",
+  "rails_real": "none",
+  "last_commit": "2025-07-25",
+  "deploy_signals": [
+   ".circleci",
+   ".github"
+  ],
+  "blockers": [
+   "Ruby 3.2 is EOL-soon/near EOL (needs 3.3+; 3.4 target)"
+  ],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.2.0->3.4 (bump Gemfile/.tool-versions; verify fastlane)",
+  "notes": "Nx RN/TS monorepo; Ruby only for fastlane.",
+  "heimdall_mismatch": "Not Ruby app; 2.7.6 does not appear, real is 3.2.0"
+ },
+ {
+  "repo": "remitano/pr-scoring",
+  "kind": "script",
+  "ruby_real": "2.5.3",
+  "ruby_source": ".ruby-version/Gemfile.lock",
+  "rails_real": "railties 5.2.3 only (no app)",
+  "last_commit": "2020-01-19",
+  "deploy_signals": [],
+  "blockers": [
+   "mimemagic 0.3.3 (yanked)"
+  ],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "archive",
+  "path": "Tiny script (8 files); delete or port to plain Ruby 3.4 without Rails",
+  "notes": "No deploy signal, last commit 2020 (>2y).",
+  "heimdall_mismatch": "Rails is only a railties dependency"
+ },
+ {
+  "repo": "remitano/pull-request-portal",
+  "kind": "app",
+  "ruby_real": "3.3.14",
+  "ruby_source": "Gemfile.lock/Gemfile/.ruby-version/Dockerfile",
+  "rails_real": "7.2.3.2",
+  "last_commit": "2026-11-27",
+  "deploy_signals": [
+   "Dockerfile",
+   "convox.js",
+   ".circleci/config.yml"
+  ],
+  "blockers": [
+   "webpacker (dead)",
+   "Node 13.13.0 Docker stage (EOL)",
+   "load_defaults 6.0",
+   "sass-rails/coffee-rails/turbolinks",
+   "resque stack",
+   "activeadmin"
+  ],
+  "tests": "yes",
+  "effort": "M",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.3.14→3.4; Rails 7.2.3→8.0→8.1; replace webpacker and bump Node; load_defaults 6.0→...→8.1",
+  "notes": "74 specs.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/rails-settings-cached",
+  "kind": "fork",
+  "ruby_real": "n/a (no ruby pin)",
+  "ruby_source": "none",
+  "rails_real": "gemspec rails >= 4.2.0 (dev lock 6.0.0.rc1, gem 2.1.1)",
+  "last_commit": "2020-03-12",
+  "deploy_signals": [],
+  "blockers": [
+   "old fork of upstream (2.1.1); apps use 0.7.2/2.5.2/2.8.2 from rubygems instead",
+   "mimemagic 0.3.3 in dev lock"
+  ],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "archive",
+  "path": "Archive; apps should use upstream rails-settings-cached 2.9.x or 3+",
+  "notes": "Verify no app Gemfile points at this fork (git source) before archiving.",
+  "heimdall_mismatch": "Rails 6.0.0.rc1 is a dev lock, not a runtime requirement"
+ },
+ {
+  "repo": "remitano/reduce_scout_transactions",
+  "kind": "gem",
+  "ruby_real": "unspecified",
+  "ruby_source": "none",
+  "rails_real": "dev lock 4.2.11.1; gemspec rails unbounded",
+  "last_commit": "2021-09-17",
+  "deploy_signals": [
+   ".circleci"
+  ],
+  "blockers": [
+   "scout_apm; dev lock Rails 4.2"
+  ],
+  "tests": "yes",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Regenerate dev lock on Rails 8.1/Ruby 3.4; verify scout_apm API",
+  "notes": "Last commit 2021; consider archive if scout_apm unused.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/remi-pro-mesh-banking",
+  "kind": "app",
+  "ruby_real": "2.7.6",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .ruby-version + Dockerfile.production",
+  "rails_real": "7.0.3.1",
+  "last_commit": "2026-11-13",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js",
+   "helm-chart",
+   "convox-to-k8s.js",
+   "Dockerfile.production"
+  ],
+  "blockers": [
+   "Ruby 2.7",
+   "mimemagic 0.3.10 (yanked)",
+   "activeadmin 2.13.1",
+   "resque 1.27.4",
+   "rails-settings-cached 0.6.5",
+   "sprockets/sass-rails/coffee-rails/turbolinks/uglifier",
+   "load_defaults 6.0",
+   "3 serialize"
+  ],
+  "tests": "yes (339 specs)",
+  "effort": "L",
+  "recommendation": "upgrade",
+  "path": "Ruby 2.7.6->3.1->3.3->3.4; Rails 7.0->7.1->7.2->8.0->8.1; follow mesh-banking's Rails 8.1 diff as reference",
+  "notes": "Active and on Ruby 2.7. Fork of mesh-banking, which is already on Rails 8.1/Ruby 3.3: port its changes.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/remitano",
+  "kind": "app",
+  "ruby_real": "3.3.14",
+  "ruby_source": "Gemfile.lock/Gemfile/.ruby-version/.tool-versions/Dockerfile.production (ruby:3.3.14-alpine3.24)",
+  "rails_real": "8.1.4.1 (Gemfile.lock; already on supported line)",
+  "last_commit": "2026-11-27",
+  "deploy_signals": [
+   "Dockerfile.production",
+   "convox.js",
+   "helm-chart",
+   ".circleci/config.yml",
+   ".github/workflows/deploy-*.yml",
+   "bin/deploy-k8s"
+  ],
+  "blockers": [
+   "load_defaults 7.0 (lag behind 8.1)",
+   "resque/sidekiq/shoryuken mix",
+   "activeadmin",
+   "sprockets/sass-rails/coffee-rails/turbolinks",
+   "ddtrace"
+  ],
+  "tests": "yes (2353 spec files)",
+  "effort": "S",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.3.14→3.4 (only remaining item); Rails already 8.1; load_defaults 7.0→7.1→7.2→8.0→8.1",
+  "notes": "Monolith with sub-apps. Root app is real Rails 8.1.4.1 / Ruby 3.3.14. The 2.7.8 comes from mobile/ (.ruby-version and .tool-versions, mobile app tooling), not the Rails app.",
+  "heimdall_mismatch": "Ruby 2.7.8 is from mobile/ subfolder tooling, not the Rails app; Rails 8.1.4.1 is real."
+ },
+ {
+  "repo": "remitano/remitano-ci",
+  "kind": "tooling",
+  "ruby_real": "2.7.3",
+  "ruby_source": "Dockerfile.test FROM ruby:2.7.3-alpine3.12",
+  "rails_real": "none",
+  "last_commit": "2023-04-13",
+  "deploy_signals": [
+   "build-and-push-ecr.sh"
+  ],
+  "blockers": [
+   "Alpine 3.12/Ruby 2.7.3 base image"
+  ],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "confirm-owner",
+  "path": "confirm owner; CI e2e helper scripts + image. Rebase image on ruby:3.4 if still used, else archive",
+  "notes": "No Gemfile; just shell scripts and a Docker image.",
+  "heimdall_mismatch": "Not a Ruby project"
+ },
+ {
+  "repo": "remitano/remitano-circleci-image",
+  "kind": "tooling",
+  "ruby_real": "2.4.5",
+  "ruby_source": "Dockerfile FROM circleci/ruby:2.4.5",
+  "rails_real": "none",
+  "last_commit": "2020-03-13",
+  "deploy_signals": [
+   "build.sh/push.sh"
+  ],
+  "blockers": [
+   "circleci/ruby images deprecated"
+  ],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "archive",
+  "path": "archive",
+  "notes": "Old CI image build, 2020.",
+  "heimdall_mismatch": "Not a Ruby project"
+ },
+ {
+  "repo": "remitano/remitano-lite",
+  "kind": "app",
+  "ruby_real": "3.2.2",
+  "ruby_source": "Gemfile.lock + .tool-versions (Gemfile >= 3.2.2); CI also references ruby:2.7.8 image",
+  "rails_real": "none",
+  "last_commit": "2026-11-20",
+  "deploy_signals": [
+   ".circleci",
+   ".github"
+  ],
+  "blockers": [
+   "Ruby 3.2 near EOL; stray ruby:2.7.8 reference in CI"
+  ],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.2.2->3.4 (fastlane tooling only); clean ruby:2.7.8 CI ref",
+  "notes": "Actively developed TS Nx mobile/telegram monorepo; Ruby is fastlane tooling.",
+  "heimdall_mismatch": "Not Ruby app; 2.7.8 is CI-only"
+ },
+ {
+  "repo": "remitano/remitano-pro-admin-sso",
+  "kind": "app",
+  "ruby_real": "3.1.1",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .tool-versions + Dockerfile",
+  "rails_real": "7.0.3.1",
+  "last_commit": "2025-09-10",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js",
+   "helm-chart",
+   "convox-to-k8s.js",
+   "Procfile",
+   "CircleCI deploy"
+  ],
+  "blockers": [
+   "thin 1.8.1",
+   "activeadmin 2.13.1",
+   "carrierwave 2.2.2",
+   "rspec-rails 4.0.2",
+   "sass-rails 5.1/sprockets 3.7/uglifier/coffee-rails",
+   "bower.json",
+   "load_defaults 6.1"
+  ],
+  "tests": "yes (45 specs)",
+  "effort": "L",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.1.1->3.3->3.4; Rails 7.0->7.1->7.2->8.0->8.1; drop thin/bower/uglifier",
+  "notes": "Last commit 14 months ago but has CircleCI deploy + helm; confirm.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/remitano-pro-kyc-service",
+  "kind": "app",
+  "ruby_real": "3.2.0 (lock) / Dockerfile ruby:3.2-bookworm",
+  "ruby_source": "Gemfile ruby '~> 3.2.0' + Gemfile.lock 3.2.0p0 (.ruby-version says 3.2.10)",
+  "rails_real": "7.0.4.3",
+  "last_commit": "2026-11-25",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js",
+   ".github/workflows deploy-remi-dev.yml",
+   "helm-chart",
+   "deploy/",
+   "build-and-push-ecr.sh"
+  ],
+  "blockers": [
+   "activeadmin 2.13.1",
+   "carrierwave 1.3.3",
+   "sidekiq 5.2.9",
+   "resque 1.27.4",
+   "puma 4.3.12",
+   "sprockets/sass-rails/turbolinks",
+   "load_defaults 6.0",
+   "1 serialize",
+   "karafka present"
+  ],
+  "tests": "yes (134 specs + 7 test)",
+  "effort": "L",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.2->3.3->3.4 (relax '~> 3.2.0' pin); Rails 7.0->7.1->7.2->8.0->8.1; sidekiq 5->7, carrierwave 1->3",
+  "notes": "Active; has CLAUDE.md. Sibling of kyc-service.",
+  "heimdall_mismatch": "Heimdall listed 3.2, 3.2.0, 3.2.10; effective Ruby is 3.2.x"
+ },
+ {
+  "repo": "remitano/remitano-pro-verify-portal",
+  "kind": "app",
+  "ruby_real": "2.7.3",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .tool-versions + Dockerfile",
+  "rails_real": "7.0.3.1",
+  "last_commit": "2026-11-12",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js",
+   ".github/workflows deploy-remi-dev.yml",
+   "helm-chart",
+   "deploy/"
+  ],
+  "blockers": [
+   "Ruby 2.7.3",
+   "mimemagic 0.4.3",
+   "activeadmin 2.13.1",
+   "sidekiq 5.2.9",
+   "resque 1.27.4",
+   "carrierwave 2.2.3",
+   "sprockets 3.7/uglifier/coffee-rails",
+   "load_defaults 6.0",
+   "1 serialize"
+  ],
+  "tests": "yes (172 specs)",
+  "effort": "L",
+  "recommendation": "upgrade",
+  "path": "Ruby 2.7.3->3.1->3.3->3.4; Rails 7.0->7.1->7.2->8.0->8.1; sidekiq 5->7, activeadmin 2->3",
+  "notes": "Active on Ruby 2.7.3.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/remitano-ruby",
+  "kind": "gem",
+  "ruby_real": "2.4.3",
+  "ruby_source": "dev only: .ruby-version",
+  "rails_real": "gemspec activesupport >= 4.2.10",
+  "last_commit": "2024-11-12",
+  "deploy_signals": [
+   ".github"
+  ],
+  "blockers": [
+   "no upper bound issue; dev Ruby 2.4.3"
+  ],
+  "tests": "yes",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Widen gemspec/required_ruby_version, bump dev lockfile + CI image to Ruby 3.4; test against Rails 8.1",
+  "notes": "Public API client gem; 41 spec files.",
+  "heimdall_mismatch": "Ruby 2.6 not found; only .ruby-version 2.4.3"
+ },
+ {
+  "repo": "remitano/remitano-social",
+  "kind": "app",
+  "ruby_real": "2.5.8",
+  "ruby_source": "Gemfile.lock RUBY VERSION + Dockerfile FROM ruby:2.5.8 (.tool-versions)",
+  "rails_real": "5.2.4.5",
+  "last_commit": "2021-10-13",
+  "deploy_signals": [
+   "convox.js",
+   "Procfile",
+   "Dockerfile",
+   ".circleci"
+  ],
+  "blockers": [
+   "Ruby 2.5 (very old)",
+   "Rails 5.2",
+   "activeadmin 2.9",
+   "mimemagic 0.3.10",
+   "thin",
+   "sass-rails 5.1/sprockets 3",
+   "coffee-rails 4.2",
+   "pg 0.21",
+   "rack 2.2.3"
+  ],
+  "tests": "thin",
+  "effort": "XL",
+  "recommendation": "confirm-owner",
+  "path": "Ruby 2.5->2.7->3.1->3.4; Rails 5.2->6.0->6.1->7.0->7.1->7.2->8.0->8.1; sprockets->propshaft",
+  "notes": "Last commit Oct 2021 (>1y, <2y); confirm still deployed.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/remitano-ui-kit",
+  "kind": "non-ruby",
+  "ruby_real": "none",
+  "ruby_source": "no Ruby; .tool-versions nodejs/java only",
+  "rails_real": "none",
+  "last_commit": "2026-11-28",
+  "deploy_signals": [
+   ".github (Build and deploy)"
+  ],
+  "blockers": [],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "upgrade",
+  "path": "n/a (TS React/RN UI kit)",
+  "notes": "TS UI library.",
+  "heimdall_mismatch": "Not Ruby at all"
+ },
+ {
+  "repo": "remitano/savi-be",
+  "kind": "app",
+  "ruby_real": "3.2.2",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .ruby-version + Dockerfile",
+  "rails_real": "7.0.4.3",
+  "last_commit": "2026-11-07",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js"
+  ],
+  "blockers": [
+   "puma 4.3.12",
+   "devise 4.8.1",
+   "sprockets/sass-rails/turbolinks",
+   "load_defaults 6.0",
+   "1 serialize"
+  ],
+  "tests": "yes (519 specs)",
+  "effort": "M",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.2.2->3.3->3.4; Rails 7.0->7.1->7.2->8.0->8.1; activeadmin 3.2 already ok; devise->4.9",
+  "notes": "Active, strong coverage. No deploy workflow in repo but convox/CircleCI present.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/screening",
+  "kind": "app",
+  "ruby_real": "2.5.3 (Dockerfile builds 2.6.3)",
+  "ruby_source": "Gemfile.lock RUBY VERSION 2.5.3; Dockerfile FROM ruby:2.6.3 (mismatch)",
+  "rails_real": "5.2.3",
+  "last_commit": "2020-07-13",
+  "deploy_signals": [
+   "convox.js",
+   "Dockerfile",
+   ".circleci"
+  ],
+  "blockers": [
+   "Ruby 2.5/2.6",
+   "Rails 5.2.3",
+   "activeadmin 2.2",
+   "mimemagic 0.3.3 (yanked)",
+   "thin",
+   "pg 1.1.4",
+   "load_defaults 5.2"
+  ],
+  "tests": "thin",
+  "effort": "XL",
+  "recommendation": "confirm-owner",
+  "path": "Ruby 2.6->2.7->3.1->3.4; Rails 5.2->6.0->6.1->7.0->7.1->7.2->8.0->8.1",
+  "notes": "Last commit 2020 (>2y) but deploy config present; confirm owner else archive.",
+  "heimdall_mismatch": "Ruby list is accurate (lock vs Dockerfile differ)"
+ },
+ {
+  "repo": "remitano/shorten-link",
+  "kind": "app",
+  "ruby_real": "2.6.3",
+  "ruby_source": "Gemfile.lock RUBY VERSION + Dockerfile FROM ruby:2.6.3-alpine + .ruby-version",
+  "rails_real": "5.2.4.4",
+  "last_commit": "2026-10-14",
+  "deploy_signals": [
+   "convox.js",
+   "Dockerfile",
+   ".circleci"
+  ],
+  "blockers": [
+   "Ruby 2.6",
+   "Rails 5.2",
+   "activeadmin 1.4.3",
+   "mimemagic 0.3.10",
+   "thin",
+   "sass-rails 6/sprockets 4",
+   "pg 1.2.3",
+   "load_defaults 5.2"
+  ],
+  "tests": "thin",
+  "effort": "L",
+  "recommendation": "upgrade",
+  "path": "Ruby 2.6.3->2.7->3.1->3.4; Rails 5.2->6.0->6.1->7.0->7.1->7.2->8.0->8.1; activeadmin 1->3",
+  "notes": "Active: merge Oct 2026; only 14 spec files, small app (150 files). Prioritize.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/single-increase-by",
+  "kind": "gem",
+  "ruby_real": "2.7.6",
+  "ruby_source": "dev only: .tool-versions + cimg/ruby:2.7.6",
+  "rails_real": "none",
+  "last_commit": "2024-05-28",
+  "deploy_signals": [
+   ".circleci",
+   ".github"
+  ],
+  "blockers": [],
+  "tests": "yes",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Widen gemspec/required_ruby_version, bump dev lockfile + CI image to Ruby 3.4; test against Rails 8.1",
+  "notes": "Redis/Lua counter gem.",
+  "heimdall_mismatch": "3.2 not in repo; real is 2.7.6"
+ },
+ {
+  "repo": "remitano/sls-cloudwatch-dashboard-updater",
+  "kind": "script",
+  "ruby_real": "2.7.3 (Lambda runtime ruby2.7)",
+  "ruby_source": ".tool-versions + serverless.yml runtime ruby2.7",
+  "rails_real": "activesupport 6.0.3.7 only (no Rails)",
+  "last_commit": "2023-11-16",
+  "deploy_signals": [
+   "serverless.yml (stage: production)"
+  ],
+  "blockers": [
+   "Lambda ruby2.7 runtime deprecated/unsupported by AWS; must move to ruby3.3/3.4",
+   "activesupport pinned 6.0.3.7",
+   "no tests"
+  ],
+  "tests": "no",
+  "effort": "S",
+  "recommendation": "upgrade",
+  "path": "serverless runtime ruby2.7->ruby3.4; activesupport 6.0->8.1 (unpin)",
+  "notes": "Serverless Lambda; urgent because AWS blocks ruby2.7 updates.",
+  "heimdall_mismatch": "Rails: only activesupport, not Rails"
+ },
+ {
+  "repo": "remitano/smart-otp-intermediary-server",
+  "kind": "app",
+  "ruby_real": "2.5.3",
+  "ruby_source": "Gemfile.lock + Gemfile ruby '2.5.3' + .ruby-version",
+  "rails_real": "none (Sinatra-style app.rb / config.ru)",
+  "last_commit": "2023-03-17",
+  "deploy_signals": [
+   ".circleci (no deploy job seen)",
+   "config.ru"
+  ],
+  "blockers": [
+   "Ruby 2.5 EOL"
+  ],
+  "tests": "thin",
+  "effort": "M",
+  "recommendation": "confirm-owner",
+  "path": "confirm owner; if live, Ruby 2.5.3->2.7->3.4 (Sinatra/Rack gems bump)",
+  "notes": "Rack app proxy for bank mobile requests.",
+  "heimdall_mismatch": "Not Rails; Rack app"
+ },
+ {
+  "repo": "remitano/staff-portal",
+  "kind": "app",
+  "ruby_real": "3.3.14",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .ruby-version + Dockerfile",
+  "rails_real": "7.1.3.4",
+  "last_commit": "2026-11-26",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js",
+   "helm-chart",
+   "convox-to-k8s.js",
+   "CircleCI deploy"
+  ],
+  "blockers": [
+   "puma 4.3.12",
+   "sprockets 3.7/sass-rails/coffee-rails/turbolinks",
+   "load_defaults 7.0",
+   "3 serialize"
+  ],
+  "tests": "yes (144 specs)",
+  "effort": "M",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.3.14->3.4; Rails 7.1->7.2->8.0->8.1; load_defaults 7.0->8.1",
+  "notes": "Active, modern gems (activeadmin 3.2, devise 4.9, sidekiq 7).",
+  "heimdall_mismatch": "Heimdall saw no Ruby; real is 3.3.14"
+ },
+ {
+  "repo": "remitano/statistics",
+  "kind": "gem",
+  "ruby_real": "unpinned (no ruby version file)",
+  "ruby_source": "none",
+  "rails_real": "dev lock 6.1.3.2; gemspec deps: no explicit rails range",
+  "last_commit": "2021-09-16",
+  "deploy_signals": [],
+  "blockers": [
+   "jeweler-generated 2010 gemspec; tiny tests (2 files)"
+  ],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Widen gemspec, bump dev lockfile to Rails 8.1/Ruby 3.4, run tests; or archive if unused",
+  "notes": "Old third-party gem (statistics by Catighera) forked; check usage by apps.",
+  "heimdall_mismatch": "Ruby '-' correct: nothing pinned"
+ },
+ {
+  "repo": "remitano/swap-maker",
+  "kind": "app",
+  "ruby_real": "2.4.5",
+  "ruby_source": "Gemfile.lock + Gemfile + Dockerfile FROM ruby:2.4.5",
+  "rails_real": "none",
+  "last_commit": "2019-04-26",
+  "deploy_signals": [
+   "convox.yml",
+   "Procfile",
+   "Dockerfile"
+  ],
+  "blockers": [
+   "Ruby 2.4 EOL"
+  ],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "archive",
+  "path": "archive (no commit in 7 years; confirm convox app not running)",
+  "notes": "Market-making bot on Swap.",
+  "heimdall_mismatch": "Not Rails"
+ },
+ {
+  "repo": "remitano/tneakearyon",
+  "kind": "gem",
+  "ruby_real": "2.2.4",
+  "ruby_source": "dev only: .ruby-version",
+  "rails_real": "none",
+  "last_commit": "2023-01-16",
+  "deploy_signals": [
+   ".github"
+  ],
+  "blockers": [
+   "Ruby 2.2 EOL"
+  ],
+  "tests": "yes",
+  "effort": "S",
+  "recommendation": "archive",
+  "path": "archive (fork of dwilkie/tneakearyon, Cambodian bank gem)",
+  "notes": "Fork of public gem.",
+  "heimdall_mismatch": "Fork"
+ },
+ {
+  "repo": "remitano/twilio-bot",
+  "kind": "gem",
+  "ruby_real": "2.4.5",
+  "ruby_source": "dev only: .ruby-version + .tool-versions",
+  "rails_real": "none",
+  "last_commit": "2021-09-15",
+  "deploy_signals": [
+   ".circleci",
+   ".github"
+  ],
+  "blockers": [],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Widen gemspec/required_ruby_version, bump dev lockfile + CI image to Ruby 3.4; test against Rails 8.1",
+  "notes": "Small gem; required_ruby_version >= 2.4.3.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/vndax-blockchain-foundation",
+  "kind": "app",
+  "ruby_real": "3.2.8",
+  "ruby_source": "Gemfile ruby + Gemfile.lock + .ruby-version + Dockerfile (stray FROM ruby:2.7.6 in another Dockerfile stage)",
+  "rails_real": "7.0.3.1",
+  "last_commit": "2025-10-24",
+  "deploy_signals": [
+   ".circleci",
+   "convox.js",
+   "helm-chart",
+   "convox-to-k8s.js",
+   "Procfile",
+   "CircleCI deploy"
+  ],
+  "blockers": [
+   "mimemagic 0.3.10 (yanked)",
+   "activeadmin 2.13.1",
+   "resque 1.27.4",
+   "puma 4.3.12",
+   "sprockets 3.7/uglifier/coffee-rails/turbolinks",
+   "load_defaults 7.0",
+   "2 serialize"
+  ],
+  "tests": "yes (491 specs)",
+  "effort": "L",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.2.8->3.3->3.4; Rails 7.0->7.1->7.2->8.0->8.1; replace mimemagic, ActiveAdmin 2->3",
+  "notes": "Last commit 13 months ago with deploy config; confirm owner.",
+  "heimdall_mismatch": "Heimdall listed 2.7.6 (from a stray Dockerfile); real is 3.2.8"
+ },
+ {
+  "repo": "remitano/vndax-key-portal",
+  "kind": "app",
+  "ruby_real": "3.2.8",
+  "ruby_source": "Gemfile.lock/Gemfile/.ruby-version/Dockerfile",
+  "rails_real": "7.2.2.1",
+  "last_commit": "2025-10-24",
+  "deploy_signals": [
+   "Dockerfile",
+   "helm-chart",
+   "convox.js",
+   ".circleci/config.yml"
+  ],
+  "blockers": [],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "upgrade",
+  "path": "Ruby 3.2.8→3.3→3.4; Rails 7.2.2→8.0→8.1; load_defaults 7.0→...→8.1",
+  "notes": "Minimal gems (pg, puma). 18 specs. Last commit ~13 months ago; confirm still deployed.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/watch-resque",
+  "kind": "gem",
+  "ruby_real": "2.4.5",
+  "ruby_source": "dev only: .ruby-version",
+  "rails_real": "none (resque-pool wrapper)",
+  "last_commit": "2021-09-14",
+  "deploy_signals": [
+   ".github"
+  ],
+  "blockers": [
+   "old resque"
+  ],
+  "tests": "thin",
+  "effort": "S",
+  "recommendation": "gem-bump",
+  "path": "Widen gemspec/required_ruby_version, bump dev lockfile + CI image to Ruby 3.4; test against Rails 8.1; verify resque-pool compat",
+  "notes": "Resque pool watcher.",
+  "heimdall_mismatch": ""
+ },
+ {
+  "repo": "remitano/work_shift",
+  "kind": "engine",
+  "ruby_real": "unspecified",
+  "ruby_source": "none",
+  "rails_real": "gemspec rails unbounded; dev lock 4.2.8",
+  "last_commit": "2017-12-21",
+  "deploy_signals": [],
+  "blockers": [
+   "dev lock Rails 4.2",
+   "abandoned"
+  ],
+  "tests": "yes",
+  "effort": "S",
+  "recommendation": "archive",
+  "path": "Archive, or gem-bump if some app still uses it",
+  "notes": "Last commit 2017, no deploy.",
+  "heimdall_mismatch": "Rails 4.2.8 is dev lock only"
+ }
+]
