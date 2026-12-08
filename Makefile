@@ -29,9 +29,10 @@ golden:
 
 check: vet race
 
-# Needs HEIMDALL_TEST_PG_DSN pointing at a disposable database.
+# Needs HEIMDALL_TEST_PG_DSN pointing at a disposable database (or a DSN in .local/pg_test_dsn).
+test-pg: export HEIMDALL_TEST_PG_DSN ?= $(shell cat .local/pg_test_dsn 2>/dev/null)
 test-pg:
-	@test -n "$$HEIMDALL_TEST_PG_DSN" || (echo "set HEIMDALL_TEST_PG_DSN" && exit 1)
+	@test -n "$$HEIMDALL_TEST_PG_DSN" || (echo "set HEIMDALL_TEST_PG_DSN or write .local/pg_test_dsn" && exit 1)
 	go test -race -count=1 ./internal/store/postgres/
 
 # Builds the React UI and copies it where internal/webui embeds it

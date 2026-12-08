@@ -76,7 +76,7 @@ func (s *Store) SaveNotificationChannel(ctx context.Context, ch *model.Notificat
 		return notFound("notification channel", ch.ID)
 	case pgCode(err) == codeUniqueViolation:
 		return fmt.Errorf("notification channel %q: %w", ch.Name, store.ErrConflict)
-	case pgCode(err) == codeFKViolation:
+	case isFKViolation(err):
 		return fmt.Errorf("notification channel %q: unknown secret: %w", ch.Name, store.ErrConflict)
 	}
 	return err

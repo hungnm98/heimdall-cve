@@ -18,9 +18,16 @@ var _ store.Catalog = (*Store)(nil)
 
 // SQLSTATE codes mapped to store errors.
 const (
-	codeUniqueViolation = "23505"
-	codeFKViolation     = "23503"
+	codeUniqueViolation   = "23505"
+	codeFKViolation       = "23503"
+	codeRestrictViolation = "23001" // ON DELETE RESTRICT on PostgreSQL 18
 )
+
+// isFKViolation reports a row still referenced by a foreign key.
+func isFKViolation(err error) bool {
+	c := pgCode(err)
+	return c == codeFKViolation || c == codeRestrictViolation
+}
 
 func pgCode(err error) string {
 	var pe *pgconn.PgError
@@ -112,7 +119,7 @@ func (s *Store) SaveAuthProfile(ctx context.Context, p *model.AuthProfile) error
 		return notFound("auth profile", p.ID)
 	case pgCode(err) == codeUniqueViolation:
 		return fmt.Errorf("auth profile %q: %w", p.Name, store.ErrConflict)
-	case pgCode(err) == codeFKViolation:
+	case isFKViolation(err):
 		return fmt.Errorf("auth profile %q: unknown secret: %w", p.Name, store.ErrConflict)
 	}
 	return err
@@ -120,7 +127,7 @@ func (s *Store) SaveAuthProfile(ctx context.Context, p *model.AuthProfile) error
 
 func (s *Store) DeleteAuthProfile(ctx context.Context, name string) error {
 	tag, err := s.pool.Exec(ctx, "DELETE FROM auth_profiles WHERE name = $1", name)
-	if pgCode(err) == codeFKViolation {
+	if isFKViolation(err) {
 		return fmt.Errorf("auth profile %q is used by a target: %w", name, store.ErrConflict)
 	}
 	if err != nil {
@@ -189,7 +196,7 @@ func (s *Store) ListSecrets(ctx context.Context) ([]store.SecretRecord, error) {
 
 func (s *Store) DeleteSecret(ctx context.Context, id int64) error {
 	tag, err := s.pool.Exec(ctx, "DELETE FROM secrets WHERE id = $1", id)
-	if pgCode(err) == codeFKViolation {
+	if isFKViolation(err) {
 		return fmt.Errorf("secret %d is used by an auth profile: %w", id, store.ErrConflict)
 	}
 	if err != nil {
@@ -283,7 +290,7 @@ func (s *Store) SaveTarget(ctx context.Context, t *model.TargetSpec) error {
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return notFound("target", t.ID)
-	case pgCode(err) == codeFKViolation:
+	case isFKViolation(err):
 		return fmt.Errorf("target %s: auth profile %q or %q does not exist: %w", t.Target, t.Auth, t.ListAuth, store.ErrConflict)
 	}
 	return err
@@ -353,7 +360,7 @@ func (s *Store) UpsertRepos(ctx context.Context, targetID int64, repos []model.R
 		SELECT n, $2, d::jsonb, $4 FROM unnest($1::text[], $3::text[]) AS u(n, d)
 		ON CONFLICT (full_name) DO UPDATE SET target_id = EXCLUDED.target_id, data = EXCLUDED.data,
 			last_listed_at = EXCLUDED.last_listed_at`, names, targetID, docs, at)
-	if pgCode(err) == codeFKViolation {
+	if isFKViolation(err) {
 		return notFound("target", targetID)
 	}
 	return err
@@ -567,7 +574,7 @@ func (s *Store) CreateJob(ctx context.Context, j *model.Job) (bool, error) {
 		switch {
 		case err == nil:
 			return true, nil
-		case pgCode(err) == codeFKViolation:
+		case isFKViolation(err):
 			return false, notFound("target", deref(j.TargetID))
 		case !errors.Is(err, pgx.ErrNoRows):
 			return false, err
@@ -656,7 +663,7 @@ func (s *Store) AppendJobEvent(ctx context.Context, e *model.JobEvent) error {
 	err := s.pool.QueryRow(ctx, `INSERT INTO job_events (job_id, at, level, repo, message)
 		VALUES ($1, COALESCE($2::timestamptz, now()), $3, $4, $5) RETURNING id, at`,
 		e.JobID, nullTime(e.At), e.Level, e.Repo, e.Message).Scan(&e.ID, &e.At)
-	if pgCode(err) == codeFKViolation {
+	if isFKViolation(err) {
 		return notFound("job", e.JobID)
 	}
 	return err
@@ -689,7 +696,7 @@ func (s *Store) SaveSuppression(ctx context.Context, sp *model.Suppression) erro
 			ON CONFLICT (finding_id) DO UPDATE SET reason = EXCLUDED.reason, expires_at = EXCLUDED.expires_at,
 				actor = EXCLUDED.actor
 			RETURNING created_at`, sp.FindingID, sp.Reason, sp.ExpiresAt, sp.Actor, nullTime(sp.CreatedAt)).Scan(&sp.CreatedAt)
-		if pgCode(err) == codeFKViolation {
+		if isFKViolation(err) {
 			return notFound("finding", sp.FindingID)
 		}
 		if err != nil {
